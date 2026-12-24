@@ -1,0 +1,46 @@
+name: WASM
+
+# Builds dist/ from source and runs the tests against that build. The published
+# package ships the committed dist/, so after a native change download the
+# "dist" artifact and commit it.
+on:
+  push:
+    branches: [develop]
+    paths: &paths
+      - 'src/**'
+      - 'build.sh'
+      - 'package.json'
+      - 'flake.*'
+      - '.github/workflows/wasm.yaml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: nix develop --command bash -e {0}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+      - name: Install Dependencies
+        run: |
+          npm install
+          npm run install-deps
+      - name: Build
+        run: npm run build
+      - name: Upload dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+      - name: Test
+        run: npm test
