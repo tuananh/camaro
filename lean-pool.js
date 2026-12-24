@@ -1,23 +1,34 @@
-'use strict';
+"use strict";
 
-const os = require('os');
-const { Worker } = require('worker_threads');
-const { parseCamaroJson } = require('./json-parse');
-const { sabEnabled, createSabChannel, writeBytesToSab, writeStringXmlToSab, stripXmlFromTask, CTRL, fnCode } = require('./sab-ipc');
+const os = require("os");
+const { Worker } = require("worker_threads");
+const { parseCamaroJson } = require("./json-parse");
+const {
+	sabEnabled,
+	createSabChannel,
+	writeBytesToSab,
+	writeStringXmlToSab,
+	stripXmlFromTask,
+	CTRL,
+	fnCode,
+} = require("./sab-ipc");
 
 const DEFAULT_MIN_THREADS = 1;
 const DEFAULT_IDLE_TIMEOUT_MS = 10000;
 
 function defaultMaxThreads() {
-	const cpus = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
+	const cpus =
+		typeof os.availableParallelism === "function"
+			? os.availableParallelism()
+			: os.cpus().length;
 	// Match piscina default maxThreads (availableParallelism * 1.5).
 	return Math.max(Math.ceil(cpus * 1.5), 1);
 }
 
 function idleTimeoutMs() {
 	const raw = process.env.CAMARO_IDLE_TIMEOUT;
-	if (raw === 'Infinity') return Infinity;
-	if (raw !== undefined && raw !== '') {
+	if (raw === "Infinity") return Infinity;
+	if (raw !== undefined && raw !== "") {
 		const n = Number(raw);
 		if (Number.isFinite(n) && n >= 0) return n;
 	}
@@ -46,9 +57,10 @@ class LeanWorker {
 
 	ensureWorker() {
 		if (this.worker) return;
-		const workerOpts = this.sabChannel != null ? { workerData: { sab: this.sabChannel } } : undefined;
+		const workerOpts =
+			this.sabChannel != null ? { workerData: { sab: this.sabChannel } } : undefined;
 		const worker = new Worker(this.filename, workerOpts);
-		worker.on('message', ({ id, result, error, xmlBuf, raw }) => {
+		worker.on("message", ({ id, result, error, xmlBuf, raw }) => {
 			if (xmlBuf && this.onRecycleXml) this.onRecycleXml(xmlBuf);
 			const p = this.pending.get(id);
 			this.pending.delete(id);
@@ -66,11 +78,11 @@ class LeanWorker {
 			}
 			if (this.pending.size === 0) this.scheduleIdleShutdown();
 		});
-		worker.on('error', (err) => {
+		worker.on("error", (err) => {
 			this.rejectPending(err);
 			this.terminate();
 		});
-		worker.on('exit', (code) => {
+		worker.on("exit", (code) => {
 			if (this.worker !== worker) return;
 			this.worker = null;
 			this.rejectPending(new Error(`camaro worker exited unexpectedly with code ${code}`));
@@ -125,7 +137,7 @@ class LeanWorker {
 
 		if (task.sab && this.sabChannel) {
 			try {
-				if (typeof task.xmlString === 'string') {
+				if (typeof task.xmlString === "string") {
 					writeStringXmlToSab(this.sabChannel, task.xmlString);
 				} else {
 					writeBytesToSab(this.sabChannel, task.args[0]);
@@ -174,7 +186,12 @@ class LeanPool {
 		this.unfinished = 0;
 		this.idleListeners = [];
 		for (let i = 0; i < Math.min(DEFAULT_MIN_THREADS, this.maxThreads); i++) {
-			const worker = new LeanWorker(this.filename, this.idleTimeout, this.onRecycleXml, this.useSab);
+			const worker = new LeanWorker(
+				this.filename,
+				this.idleTimeout,
+				this.onRecycleXml,
+				this.useSab,
+			);
 			worker.ensureWorker();
 			this.workers.push(worker);
 		}
@@ -193,7 +210,12 @@ class LeanPool {
 		while (this.queue.length > 0) {
 			let worker = this.workers.find((w) => w.pendingCount === 0);
 			if (!worker && this.workers.length < this.maxThreads) {
-				worker = new LeanWorker(this.filename, this.idleTimeout, this.onRecycleXml, this.useSab);
+				worker = new LeanWorker(
+					this.filename,
+					this.idleTimeout,
+					this.onRecycleXml,
+					this.useSab,
+				);
 				this.workers.push(worker);
 			}
 			if (!worker) break;
@@ -205,14 +227,16 @@ class LeanPool {
 				.finally(() => {
 					this.unfinished--;
 					this.drain();
-					if (this.unfinished === 0) for (const listener of this.idleListeners.splice(0)) listener();
+					if (this.unfinished === 0)
+						for (const listener of this.idleListeners.splice(0)) listener();
 				});
 		}
 	}
 
 	/** Lets unfinished tasks complete, then stops the workers. */
 	async destroy() {
-		while (this.unfinished > 0) await new Promise((resolve) => this.idleListeners.push(resolve));
+		while (this.unfinished > 0)
+			await new Promise((resolve) => this.idleListeners.push(resolve));
 		await Promise.all(this.workers.map((w) => w.destroy()));
 	}
 }

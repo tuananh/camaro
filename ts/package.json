@@ -2,13 +2,29 @@
 	"name": "camaro-ts",
 	"version": "6.7.4",
 	"description": "TypeScript implementation of camaro",
+	"keywords": [
+		"json",
+		"parser",
+		"transform",
+		"typescript",
+		"xml",
+		"xml2json",
+		"xpath"
+	],
 	"homepage": "https://github.com/tuananh/camaro",
 	"bugs": "https://github.com/tuananh/camaro/issues",
+	"license": "MIT",
+	"author": "Tuan Anh Tran <me@tuananh.org> (https://tuananh.org)",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/tuananh/camaro.git",
 		"directory": "ts"
 	},
+	"files": [
+		"dist",
+		"src",
+		"README.md"
+	],
 	"main": "dist/index.js",
 	"types": "dist/index.d.ts",
 	"exports": {
@@ -18,33 +34,17 @@
 			"default": "./dist/index.js"
 		}
 	},
-	"files": [
-		"dist",
-		"src",
-		"README.md"
-	],
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"prepare": "npm run build",
 		"pretest": "npm run build",
 		"test": "node run-tests.js"
 	},
-	"engines": {
-		"node": ">= 20.x"
-	},
-	"keywords": [
-		"xpath",
-		"json",
-		"transform",
-		"xml",
-		"parser",
-		"xml2json",
-		"typescript"
-	],
-	"author": "Tuan Anh Tran <me@tuananh.org> (https://tuananh.org)",
-	"license": "MIT",
 	"devDependencies": {
 		"tape": "^5.4.0",
 		"typescript": "^7.0.2"
+	},
+	"engines": {
+		"node": ">= 20.x"
 	}
 }

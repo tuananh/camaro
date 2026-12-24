@@ -1,5 +1,5 @@
-const t = require('tape');
-const { transform } = require('../');
+const t = require("tape");
+const { transform } = require("../");
 
 const xml = `
     <root>
@@ -8,15 +8,15 @@ const xml = `
         <middle_name>whatever</middle_name>
     </root>
 `;
-t.test('template key order test', async (t) => {
+t.test("template key order test", async (t) => {
 	const template = {
-		b: 'root/first_name',
-		a: 'root/last_name',
-		c: 'root/middle_name',
+		b: "root/first_name",
+		a: "root/last_name",
+		c: "root/middle_name",
 	};
 
 	const output = await transform(xml, template);
-	t.deepEqual(Object.keys(output), Object.keys(template), 'keys are in original order');
+	t.deepEqual(Object.keys(output), Object.keys(template), "keys are in original order");
 
 	t.end();
 });

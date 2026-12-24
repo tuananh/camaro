@@ -1,12 +1,12 @@
-'use strict';
+"use strict";
 
-const fs = require('fs');
-const camaro = require('..');
-const camaroTs = require('../ts');
-const { XMLParser } = require('fast-xml-parser');
-const xml2js = require('xml2js');
-const xmljs = require('xml-js');
-const txml = require('txml');
+const fs = require("fs");
+const camaro = require("..");
+const camaroTs = require("../ts");
+const { XMLParser } = require("fast-xml-parser");
+const xml2js = require("xml2js");
+const xmljs = require("xml-js");
+const txml = require("txml");
 
 const { transform, destroy } = camaro;
 const { transform: transformTs, destroy: destroyTs } = camaroTs;
@@ -14,59 +14,59 @@ const { transform: transformTs, destroy: destroyTs } = camaroTs;
 const fastXmlParser = new XMLParser();
 const xml2jsParser = new xml2js.Parser();
 
-const xml = fs.readFileSync(__dirname + '/./fixtures/60kb.xml', 'utf-8');
+const xml = fs.readFileSync(__dirname + "/./fixtures/60kb.xml", "utf-8");
 const template = {
-	cache_key: '/HotelListResponse/cacheKey',
+	cache_key: "/HotelListResponse/cacheKey",
 	hotels: [
-		'//HotelSummary',
+		"//HotelSummary",
 		{
-			hotel_id: 'hotelId',
-			name: 'name',
+			hotel_id: "hotelId",
+			name: "name",
 			rooms: [
-				'RoomRateDetailsList/RoomRateDetails',
+				"RoomRateDetailsList/RoomRateDetails",
 				{
 					rates: [
-						'RateInfos/RateInfo',
+						"RateInfos/RateInfo",
 						{
-							currency: 'ChargeableRateInfo/@currencyCode',
+							currency: "ChargeableRateInfo/@currencyCode",
 							non_refundable: 'boolean(nonRefundable = "true")',
-							price: 'number(ChargeableRateInfo/@total)',
+							price: "number(ChargeableRateInfo/@total)",
 						},
 					],
-					room_name: 'roomDescription',
-					room_type_id: 'roomTypeCode',
+					room_name: "roomDescription",
+					room_type_id: "roomTypeCode",
 				},
 			],
 		},
 	],
-	session_id: '/HotelListResponse/customerSessionId',
+	session_id: "/HotelListResponse/customerSessionId",
 };
 
 (async () => {
-	const { run, bench, summary } = await import('mitata');
+	const { run, bench, summary } = await import("mitata");
 
 	summary(() => {
-		bench('camaro v6', function* () {
+		bench("camaro v6", function* () {
 			yield async () => await transform(xml, template);
 		});
 
-		bench('camaro v6 (ts)', function* () {
+		bench("camaro v6 (ts)", function* () {
 			yield async () => await transformTs(xml, template);
 		});
 
-		bench('txml', () => {
+		bench("txml", () => {
 			txml.parse(xml);
 		});
 
-		bench('fast-xml-parser', () => {
+		bench("fast-xml-parser", () => {
 			fastXmlParser.parse(xml);
 		});
 
-		bench('xml2js', function* () {
+		bench("xml2js", function* () {
 			yield async () => await xml2jsParser.parseStringPromise(xml);
 		});
 
-		bench('xml-js', () => {
+		bench("xml-js", () => {
 			xmljs.xml2js(xml);
 		});
 	});

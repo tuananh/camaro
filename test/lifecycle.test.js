@@ -1,40 +1,42 @@
-'use strict';
+"use strict";
 
-const { execFileSync } = require('child_process');
-const { resolve } = require('path');
-const t = require('tape');
-const { transform } = require('../');
+const { execFileSync } = require("child_process");
+const { resolve } = require("path");
+const t = require("tape");
+const { transform } = require("../");
 
 /** Runs in its own process because it destroys the pool or needs a clean heap. */
 function runScript(source, env) {
-	const output = execFileSync(process.execPath, ['--expose-gc', '-e', source], {
-		cwd: resolve(__dirname, '..'),
+	const output = execFileSync(process.execPath, ["--expose-gc", "-e", source], {
+		cwd: resolve(__dirname, ".."),
 		env: { ...process.env, ...env },
-		encoding: 'utf8',
+		encoding: "utf8",
 		timeout: 30000,
 	});
 	return JSON.parse(output);
 }
 
-t.test('a template changed after its first use is honoured', async (t) => {
-	const xml = '<r><a>1</a><b>2</b></r>';
-	const template = { value: 'r/a' };
-	t.deepEqual(await transform(xml, template), { value: '1' });
-	template.value = 'r/b';
-	t.deepEqual(await transform(xml, template), { value: '2' });
+t.test("a template changed after its first use is honoured", async (t) => {
+	const xml = "<r><a>1</a><b>2</b></r>";
+	const template = { value: "r/a" };
+	t.deepEqual(await transform(xml, template), { value: "1" });
+	template.value = "r/b";
+	t.deepEqual(await transform(xml, template), { value: "2" });
 	t.end();
 });
 
-t.test('a script with a single call exits without destroy()', (t) => {
-	const result = runScript(`require('./').transform('<a>1</a>', { value: 'a' }).then((result) => console.log(JSON.stringify(result)));`);
-	t.deepEqual(result, { value: '1' });
+t.test("a script with a single call exits without destroy()", (t) => {
+	const result = runScript(
+		`require('./').transform('<a>1</a>', { value: 'a' }).then((result) => console.log(JSON.stringify(result)));`,
+	);
+	t.deepEqual(result, { value: "1" });
 	t.end();
 });
 
 for (const [name, env] of [
-	['default settings', {}],
-	['shared memory disabled', { CAMARO_SAB_IPC: '0' }],
-	['a single thread', { CAMARO_FORCE_SINGLE_THREAD: 'true' }],
+	["default settings", {}],
+	["shared memory disabled", { CAMARO_SAB_IPC: "0" }],
+	["a single thread", { CAMARO_FORCE_SINGLE_THREAD: "true" }],
 ]) {
 	t.test(`destroy() lets unfinished tasks complete with ${name}`, (t) => {
 		const result = runScript(
@@ -53,17 +55,17 @@ for (const [name, env] of [
 				console.log(JSON.stringify({ unfinished, reused }));
 			})();
 			`,
-			{ CAMARO_POOL_SIZE: '4', ...env }
+			{ CAMARO_POOL_SIZE: "4", ...env },
 		);
-		t.ok(result.unfinished, 'every task resolves with its own result');
-		t.ok(result.reused, 'the pool can be used again');
+		t.ok(result.unfinished, "every task resolves with its own result");
+		t.ok(result.reused, "the pool can be used again");
 		t.end();
 	});
 }
 
 for (const [name, concurrency] of [
-	['one call at a time', 1],
-	['concurrent calls', 32],
+	["one call at a time", 1],
+	["concurrent calls", 32],
 ]) {
 	t.test(`thousands of distinct templates stay correct and bounded with ${name}`, (t) => {
 		const result = runScript(
@@ -90,10 +92,13 @@ for (const [name, concurrency] of [
 				console.log(JSON.stringify({ wrong, grown: after - before }));
 			})();
 			`,
-			{ CAMARO_POOL_SIZE: '2' }
+			{ CAMARO_POOL_SIZE: "2" },
 		);
-		t.equal(result.wrong, 0, 'every result matches its template');
-		t.ok(result.grown < 40 * 1024 * 1024, `external memory stays bounded (grew by ${result.grown} bytes)`);
+		t.equal(result.wrong, 0, "every result matches its template");
+		t.ok(
+			result.grown < 40 * 1024 * 1024,
+			`external memory stays bounded (grew by ${result.grown} bytes)`,
+		);
 		t.end();
 	});
 }

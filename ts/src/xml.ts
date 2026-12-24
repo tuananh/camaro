@@ -11,7 +11,7 @@
  *    kept literally (pugixml with parse_escapes does the same).
  */
 
-export type XmlNodeType = 'document' | 'element' | 'text' | 'cdata';
+export type XmlNodeType = "document" | "element" | "text" | "cdata";
 
 export interface XmlAttribute {
 	name: string;
@@ -32,10 +32,10 @@ export interface XmlNode {
 }
 
 export interface XmlDocument extends XmlNode {
-	type: 'document';
+	type: "document";
 }
 
-export type XmlElement = XmlNode & { type: 'element' };
+export type XmlElement = XmlNode & { type: "element" };
 
 export interface ParseState {
 	source: string;
@@ -46,9 +46,9 @@ export interface ParseState {
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
-	amp: '&',
-	lt: '<',
-	gt: '>',
+	amp: "&",
+	lt: "<",
+	gt: ">",
 	quot: '"',
 	apos: "'",
 };
@@ -100,7 +100,7 @@ function makeNode(
 	value: string,
 	parent: XmlNode | null,
 ): XmlNode {
-	if (type === 'text' || type === 'cdata') {
+	if (type === "text" || type === "cdata") {
 		return {
 			type,
 			name,
@@ -129,18 +129,18 @@ function appendChild(parent: XmlNode, child: XmlNode): void {
 }
 
 export function decodeEntities(raw: string): string {
-	let output = '';
+	let output = "";
 	let index = 0;
 
 	while (index < raw.length) {
-		const ampersand = raw.indexOf('&', index);
+		const ampersand = raw.indexOf("&", index);
 		if (ampersand === -1) {
 			output += raw.slice(index);
 			break;
 		}
 		output += raw.slice(index, ampersand);
 
-		const semicolon = raw.indexOf(';', ampersand + 1);
+		const semicolon = raw.indexOf(";", ampersand + 1);
 		if (semicolon === -1) {
 			output += raw.slice(ampersand);
 			break;
@@ -151,11 +151,11 @@ export function decodeEntities(raw: string): string {
 
 		if (/^#[0-9]+$/.test(body)) {
 			const codePoint = Number(body.slice(1));
-			if (codePoint === 0) decoded = '';
+			if (codePoint === 0) decoded = "";
 			else if (codePoint <= 0x10ffff) decoded = String.fromCodePoint(codePoint);
 		} else if (/^#x[0-9a-fA-F]+$/.test(body)) {
 			const codePoint = Number.parseInt(body.slice(2), 16);
-			if (codePoint === 0) decoded = '';
+			if (codePoint === 0) decoded = "";
 			else if (codePoint <= 0x10ffff) decoded = String.fromCodePoint(codePoint);
 		} else if (Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, body)) {
 			decoded = NAMED_ENTITIES[body];
@@ -164,7 +164,7 @@ export function decodeEntities(raw: string): string {
 		if (decoded === null) {
 			// Unknown references are not escapes: keep the ampersand and keep
 			// scanning after it so the rest of the literal survives.
-			output += '&';
+			output += "&";
 			index = ampersand + 1;
 			continue;
 		}
@@ -256,20 +256,20 @@ function skipUntil(state: ParseState, terminator: string): boolean {
 export function skipDeclaration(state: ParseState): boolean {
 	// Handles <!DOCTYPE ...> including an internal subset and quoted values.
 	let depth = 0;
-	let quote = '';
+	let quote = "";
 	while (state.position < state.source.length) {
 		const char = state.source[state.position++];
 		if (quote) {
-			if (char === quote) quote = '';
+			if (char === quote) quote = "";
 			continue;
 		}
 		if (char === '"' || char === "'") {
 			quote = char;
-		} else if (char === '[') {
+		} else if (char === "[") {
 			depth++;
-		} else if (char === ']') {
+		} else if (char === "]") {
 			if (depth > 0) depth--;
-		} else if (char === '>' && depth === 0) {
+		} else if (char === ">" && depth === 0) {
 			return true;
 		}
 	}
@@ -285,7 +285,7 @@ function parseStartTag(
 	const name = readName(state);
 	if (name === null) return null;
 
-	const element = makeNode(state, 'element', name, '', parent);
+	const element = makeNode(state, "element", name, "", parent);
 	const source = state.source;
 	const length = source.length;
 
@@ -329,7 +329,7 @@ function parseStartTag(
 
 		const attribute: XmlAttribute = {
 			name: attributeName,
-			value: rawValue.indexOf('&') === -1 ? rawValue : decodeEntities(rawValue),
+			value: rawValue.indexOf("&") === -1 ? rawValue : decodeEntities(rawValue),
 			owner: element as XmlElement,
 			order: state.order++,
 		};
@@ -349,7 +349,7 @@ export function parseXml(source: string): XmlDocument | null {
 	if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
 
 	const state: ParseState = { source, position: 0, order: 0, nameHash: 0 };
-	const document = makeNode(state, 'document', '', '', null) as XmlDocument;
+	const document = makeNode(state, "document", "", "", null) as XmlDocument;
 	const stack: XmlNode[] = [document];
 
 	const length = source.length;
@@ -358,7 +358,7 @@ export function parseXml(source: string): XmlDocument | null {
 		const position = state.position;
 
 		if (source.charCodeAt(position) !== 0x3c /* < */) {
-			const nextTag = source.indexOf('<', position);
+			const nextTag = source.indexOf("<", position);
 			const end = nextTag === -1 ? length : nextTag;
 
 			// parse_ws_pcdata is disabled: whitespace-only text is discarded.
@@ -367,7 +367,7 @@ export function parseXml(source: string): XmlDocument | null {
 			// directly under the document node is not retained either.
 			const parent = stack[stack.length - 1];
 			let hasText = false;
-			if (parent.type !== 'document') {
+			if (parent.type !== "document") {
 				for (let index = position; index < end; index++) {
 					const code = source.charCodeAt(index);
 					if (code >= 128 || XML_WHITESPACE[code] === 0) {
@@ -379,8 +379,9 @@ export function parseXml(source: string): XmlDocument | null {
 
 			if (hasText) {
 				const raw = source.slice(position, end);
-				const value = raw.indexOf('&') === -1 ? raw : decodeEntities(raw);
-				if (value.length > 0) appendChild(parent, makeNode(state, 'text', '', value, parent));
+				const value = raw.indexOf("&") === -1 ? raw : decodeEntities(raw);
+				if (value.length > 0)
+					appendChild(parent, makeNode(state, "text", "", value, parent));
 			}
 			state.position = end;
 			continue;
@@ -390,7 +391,7 @@ export function parseXml(source: string): XmlDocument | null {
 
 		if (next === 0x3f) {
 			state.position = position + 2;
-			if (!skipUntil(state, '?>')) return null;
+			if (!skipUntil(state, "?>")) return null;
 			continue;
 		}
 
@@ -400,16 +401,19 @@ export function parseXml(source: string): XmlDocument | null {
 
 			// Fast path for the exact `</name>` form: check the '>' position
 			// first, then the name range (no allocation).
-			if (current.type === 'element') {
+			if (current.type === "element") {
 				const nameLen = current.name.length;
-				if (source.charCodeAt(closeStart + nameLen) === 0x3e && source.indexOf(current.name, closeStart) === closeStart) {
+				if (
+					source.charCodeAt(closeStart + nameLen) === 0x3e &&
+					source.indexOf(current.name, closeStart) === closeStart
+				) {
 					state.position = closeStart + nameLen + 1;
 					stack.pop();
 					continue;
 				}
 			}
 
-			const closeEnd = source.indexOf('>', closeStart);
+			const closeEnd = source.indexOf(">", closeStart);
 			if (closeEnd === -1) return null;
 
 			state.position = closeStart;
@@ -418,25 +422,31 @@ export function parseXml(source: string): XmlDocument | null {
 			if (name === null || source.charCodeAt(state.position) !== 0x3e) return null;
 			state.position++;
 
-			if (current.type !== 'element' || current.name !== name) return null;
+			if (current.type !== "element" || current.name !== name) return null;
 			stack.pop();
 			continue;
 		}
 
 		if (next === 0x21) {
-			if (source.charCodeAt(position + 2) === 0x2d && source.charCodeAt(position + 3) === 0x2d) {
+			if (
+				source.charCodeAt(position + 2) === 0x2d &&
+				source.charCodeAt(position + 3) === 0x2d
+			) {
 				state.position = position + 4;
-				if (!skipUntil(state, '-->')) return null;
+				if (!skipUntil(state, "-->")) return null;
 				continue;
 			}
 
-			if (source.startsWith('<![CDATA[', position)) {
+			if (source.startsWith("<![CDATA[", position)) {
 				state.position = position + 9;
-				const end = source.indexOf(']]>', state.position);
+				const end = source.indexOf("]]>", state.position);
 				if (end === -1) return null;
 				const value = source.slice(state.position, end);
 				state.position = end + 3;
-				appendChild(stack[stack.length - 1], makeNode(state, 'cdata', '', value, stack[stack.length - 1]));
+				appendChild(
+					stack[stack.length - 1],
+					makeNode(state, "cdata", "", value, stack[stack.length - 1]),
+				);
 				continue;
 			}
 
@@ -456,7 +466,7 @@ export function parseXml(source: string): XmlDocument | null {
 
 	// pugixml requires a document element; fragments may contain several roots,
 	// but a document made only of whitespace/comments/text/CDATA is invalid.
-	if (!document.children.some((child) => child.type === 'element')) return null;
+	if (!document.children.some((child) => child.type === "element")) return null;
 
 	return document;
 }
@@ -468,11 +478,11 @@ export function parseXml(source: string): XmlDocument | null {
 const TEXT_WHITESPACE = /^[ \t\r\n]+|[ \t\r\n]+$/g;
 
 function trimText(value: string): string {
-	return value.replace(TEXT_WHITESPACE, '');
+	return value.replace(TEXT_WHITESPACE, "");
 }
 
 function elementChildren(parent: XmlNode): XmlNode[] {
-	return parent.children.filter((child) => child.type === 'element');
+	return parent.children.filter((child) => child.type === "element");
 }
 
 function hasEarlierNamedSibling(node: XmlNode): boolean {
@@ -480,7 +490,7 @@ function hasEarlierNamedSibling(node: XmlNode): boolean {
 	if (!parent) return false;
 	for (const sibling of parent.children) {
 		if (sibling === node) return false;
-		if (sibling.type === 'element' && sibling.name === node.name) return true;
+		if (sibling.type === "element" && sibling.name === node.name) return true;
 	}
 	return false;
 }
@@ -490,15 +500,15 @@ function namedSiblingCount(node: XmlNode): number {
 	if (!parent) return 1;
 	let count = 0;
 	for (const sibling of parent.children) {
-		if (sibling.type === 'element' && sibling.name === node.name) count++;
+		if (sibling.type === "element" && sibling.name === node.name) count++;
 	}
 	return count;
 }
 
 function collectElementText(node: XmlNode): string {
-	let text = '';
+	let text = "";
 	for (const child of node.children) {
-		if (child.type !== 'text' && child.type !== 'cdata') continue;
+		if (child.type !== "text" && child.type !== "cdata") continue;
 		text += trimText(child.value);
 	}
 	return text;
@@ -506,14 +516,14 @@ function collectElementText(node: XmlNode): string {
 
 function writeXmlChildren(parent: XmlNode, output: Record<string, unknown>): void {
 	for (const child of parent.children) {
-		if (child.type !== 'element' || hasEarlierNamedSibling(child)) continue;
+		if (child.type !== "element" || hasEarlierNamedSibling(child)) continue;
 
 		if (namedSiblingCount(child) === 1) {
 			output[child.name] = writeXmlElement(child);
 		} else {
 			const items: unknown[] = [];
 			for (const sibling of parent.children) {
-				if (sibling.type === 'element' && sibling.name === child.name) {
+				if (sibling.type === "element" && sibling.name === child.name) {
 					items.push(writeXmlElement(sibling));
 				}
 			}
@@ -524,7 +534,7 @@ function writeXmlChildren(parent: XmlNode, output: Record<string, unknown>): voi
 
 function writeXmlElement(node: XmlNode): unknown {
 	const hasAttributes = node.attributes.length > 0;
-	const hasChildren = node.children.some((child) => child.type === 'element');
+	const hasChildren = node.children.some((child) => child.type === "element");
 	const text = collectElementText(node);
 
 	if (!hasAttributes && !hasChildren && text) return text;
@@ -551,18 +561,18 @@ export function toJsonValue(document: XmlDocument): Record<string, unknown> {
 /* -------------------------------------------------------------------------- */
 
 const TEXT_ESCAPE: Record<string, string> = {
-	'&': '&amp;',
-	'<': '&lt;',
-	'>': '&gt;',
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;",
 };
 
 const ATTRIBUTE_ESCAPE: Record<string, string> = {
-	'&': '&amp;',
-	'<': '&lt;',
-	'"': '&quot;',
-	'\n': '&#10;',
-	'\r': '&#13;',
-	'\t': '&#09;',
+	"&": "&amp;",
+	"<": "&lt;",
+	'"': "&quot;",
+	"\n": "&#10;",
+	"\r": "&#13;",
+	"\t": "&#09;",
 };
 
 function escapeText(value: string): string {
@@ -579,9 +589,9 @@ interface PrintState {
 
 function printNode(node: XmlNode, depth: number, state: PrintState): string {
 	switch (node.type) {
-		case 'text':
+		case "text":
 			return escapeText(node.value);
-		case 'cdata':
+		case "cdata":
 			return `<![CDATA[${node.value}]]>`;
 		default:
 			return printElement(node, depth, state);
@@ -597,52 +607,52 @@ function printElement(node: XmlNode, depth: number, state: PrintState): string {
 	const children = node.children;
 	if (children.length === 0) return `${output} />`;
 
-	output += '>';
+	output += ">";
 	let flags = 3; // indent_newline | indent_indent
 
 	for (const child of children) {
-		if (child.type === 'text' || child.type === 'cdata') {
+		if (child.type === "text" || child.type === "cdata") {
 			output += printNode(child, depth + 1, state);
 			flags = 0;
 			continue;
 		}
 
-		if (flags & 1) output += '\n';
+		if (flags & 1) output += "\n";
 		if (flags & 2) output += state.indent.repeat(depth + 1);
 		output += printNode(child, depth + 1, state);
 		flags = 3;
 	}
 
-	if (flags & 1) output += '\n';
+	if (flags & 1) output += "\n";
 	if (flags & 2) output += state.indent.repeat(depth);
 	output += `</${node.name}>`;
 	return output;
 }
 
 function printDocument(document: XmlDocument, state: PrintState): string {
-	let output = '';
+	let output = "";
 	let flags = 2; // indent_indent (the document itself never emits a newline)
 
 	for (const child of document.children) {
-		if (child.type === 'text' || child.type === 'cdata') {
+		if (child.type === "text" || child.type === "cdata") {
 			output += printNode(child, 0, state);
 			flags = 0;
 			continue;
 		}
-		if (flags & 1) output += '\n';
+		if (flags & 1) output += "\n";
 		if (flags & 2) output += state.indent.repeat(0);
 		output += printNode(child, 0, state);
 		flags = 3;
 	}
 
-	if (flags & 1) output += '\n';
+	if (flags & 1) output += "\n";
 	return output;
 }
 
 /** Serialise a node using pugixml's default print settings (tab indent). */
 export function serializeNode(node: XmlNode): string {
-	const state: PrintState = { indent: '\t' };
-	if (node.type === 'document') return printDocument(node as XmlDocument, state);
+	const state: PrintState = { indent: "\t" };
+	if (node.type === "document") return printDocument(node as XmlDocument, state);
 	// xml_node::print() terminates an element with a newline, even when the
 	// element's last child is character data.
 	return `${printNode(node, 0, state)}\n`;
@@ -650,6 +660,6 @@ export function serializeNode(node: XmlNode): string {
 
 /** Serialise a whole document for prettyPrint(). */
 export function prettyPrintValue(document: XmlDocument, indentSize: number): string {
-	const state: PrintState = { indent: ' '.repeat(Math.max(0, indentSize)) };
+	const state: PrintState = { indent: " ".repeat(Math.max(0, indentSize)) };
 	return printDocument(document, state);
 }

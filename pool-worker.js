@@ -1,13 +1,13 @@
-'use strict';
+"use strict";
 
-const { parentPort, workerData } = require('worker_threads');
-const workerFn = require('./worker');
-const { parseCamaroJson } = require('./json-parse');
-const { CTRL } = require('./sab-ipc');
+const { parentPort, workerData } = require("worker_threads");
+const workerFn = require("./worker");
+const { parseCamaroJson } = require("./json-parse");
+const { CTRL } = require("./sab-ipc");
 
 const sabChannel = workerData && workerData.sab ? workerData.sab : null;
 
-parentPort.on('message', async ({ id, task, sab: useSab }) => {
+parentPort.on("message", async ({ id, task, sab: useSab }) => {
 	try {
 		if (useSab && sabChannel) {
 			const xmlLen = Atomics.load(sabChannel.control, CTRL.XML_LEN);
@@ -28,7 +28,11 @@ parentPort.on('message', async ({ id, task, sab: useSab }) => {
 
 		const xmlBuf = task.args[0];
 		const transfer = [];
-		const recycleXml = task.recycleXml && xmlBuf instanceof Uint8Array && xmlBuf.buffer && xmlBuf.buffer.byteLength > 0;
+		const recycleXml =
+			task.recycleXml &&
+			xmlBuf instanceof Uint8Array &&
+			xmlBuf.buffer &&
+			xmlBuf.buffer.byteLength > 0;
 		if (recycleXml) transfer.push(xmlBuf.buffer);
 		parentPort.postMessage(
 			{
@@ -36,7 +40,7 @@ parentPort.on('message', async ({ id, task, sab: useSab }) => {
 				result: parseCamaroJson(await workerFn(task)),
 				xmlBuf: recycleXml ? xmlBuf : undefined,
 			},
-			transfer
+			transfer,
 		);
 	} catch (err) {
 		parentPort.postMessage({

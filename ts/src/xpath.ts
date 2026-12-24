@@ -8,11 +8,11 @@
  * to an empty result, matching pugixml's error nodes.
  */
 
-import { serializeNode, XmlAttribute, XmlNode } from './xml';
+import { serializeNode, XmlAttribute, XmlNode } from "./xml";
 
 export type XPathItem =
-	| { kind: 'node'; node: XmlNode; order: number }
-	| { kind: 'attribute'; attribute: XmlAttribute; order: number };
+	| { kind: "node"; node: XmlNode; order: number }
+	| { kind: "attribute"; attribute: XmlAttribute; order: number };
 
 export type XPathValue = string | number | boolean | XPathItem[];
 
@@ -23,27 +23,27 @@ export interface XPathContext {
 }
 
 type Axis =
-	| 'ancestor'
-	| 'ancestor-or-self'
-	| 'attribute'
-	| 'child'
-	| 'descendant'
-	| 'descendant-or-self'
-	| 'following'
-	| 'following-sibling'
-	| 'namespace'
-	| 'parent'
-	| 'preceding'
-	| 'preceding-sibling'
-	| 'self';
+	| "ancestor"
+	| "ancestor-or-self"
+	| "attribute"
+	| "child"
+	| "descendant"
+	| "descendant-or-self"
+	| "following"
+	| "following-sibling"
+	| "namespace"
+	| "parent"
+	| "preceding"
+	| "preceding-sibling"
+	| "self";
 
 type NodeTest =
-	| { kind: 'name'; name: string }
-	| { kind: 'any' }
-	| { kind: 'node' }
-	| { kind: 'text' }
-	| { kind: 'comment' }
-	| { kind: 'processing-instruction'; target?: string };
+	| { kind: "name"; name: string }
+	| { kind: "any" }
+	| { kind: "node" }
+	| { kind: "text" }
+	| { kind: "comment" }
+	| { kind: "processing-instruction"; target?: string };
 
 interface Predicate {
 	expression: Expression;
@@ -56,25 +56,25 @@ interface Step {
 }
 
 export type Expression =
-	| { type: 'literal'; value: string }
-	| { type: 'number'; value: number }
-	| { type: 'path'; start?: Expression; absolute: boolean; steps: Step[] }
-	| { type: 'filter'; expression: Expression; predicates: Predicate[] }
-	| { type: 'function'; name: string; args: Expression[] }
-	| { type: 'unary'; operator: '-'; expression: Expression }
-	| { type: 'binary'; operator: string; left: Expression; right: Expression };
+	| { type: "literal"; value: string }
+	| { type: "number"; value: number }
+	| { type: "path"; start?: Expression; absolute: boolean; steps: Step[] }
+	| { type: "filter"; expression: Expression; predicates: Predicate[] }
+	| { type: "function"; name: string; args: Expression[] }
+	| { type: "unary"; operator: "-"; expression: Expression }
+	| { type: "binary"; operator: string; left: Expression; right: Expression };
 
 /* -------------------------------------------------------------------------- */
 /* Tokenizer                                                                  */
 /* -------------------------------------------------------------------------- */
 
 interface Token {
-	type: 'name' | 'number' | 'string' | 'operator' | 'eof';
+	type: "name" | "number" | "string" | "operator" | "eof";
 	value: string;
 }
 
-const MULTI_OPERATORS = ['//', '..', '::', '!=', '<=', '>='];
-const SINGLE_OPERATORS = '/.@[](),=<>+-*|$';
+const MULTI_OPERATORS = ["//", "..", "::", "!=", "<=", ">="];
+const SINGLE_OPERATORS = "/.@[](),=<>+-*|$";
 
 function isNameStart(char: string): boolean {
 	return /[A-Za-z_:]/.test(char) || char.charCodeAt(0) > 127;
@@ -85,7 +85,7 @@ function isNameChar(char: string): boolean {
 }
 
 function isDigit(char: string): boolean {
-	return char >= '0' && char <= '9';
+	return char >= "0" && char <= "9";
 }
 
 function tokenize(source: string): Token[] {
@@ -102,7 +102,7 @@ function tokenize(source: string): Token[] {
 
 		const multi = MULTI_OPERATORS.find((operator) => source.startsWith(operator, index));
 		if (multi) {
-			tokens.push({ type: 'operator', value: multi });
+			tokens.push({ type: "operator", value: multi });
 			index += multi.length;
 			continue;
 		}
@@ -110,7 +110,7 @@ function tokenize(source: string): Token[] {
 		if (char === '"' || char === "'") {
 			const quote = char;
 			index++;
-			let value = '';
+			let value = "";
 			let closed = false;
 			while (index < source.length) {
 				const current = source[index++];
@@ -121,24 +121,24 @@ function tokenize(source: string): Token[] {
 				value += current;
 			}
 			if (!closed) return [];
-			tokens.push({ type: 'string', value });
+			tokens.push({ type: "string", value });
 			continue;
 		}
 
-		if (isDigit(char) || (char === '.' && isDigit(source[index + 1]))) {
+		if (isDigit(char) || (char === "." && isDigit(source[index + 1]))) {
 			const start = index;
-			if (char === '.') index++;
+			if (char === ".") index++;
 			while (isDigit(source[index])) index++;
-			if (source[index] === '.') {
+			if (source[index] === ".") {
 				index++;
 				while (isDigit(source[index])) index++;
 			}
-			tokens.push({ type: 'number', value: source.slice(start, index) });
+			tokens.push({ type: "number", value: source.slice(start, index) });
 			continue;
 		}
 
-		if (char === '.') {
-			tokens.push({ type: 'operator', value: '.' });
+		if (char === ".") {
+			tokens.push({ type: "operator", value: "." });
 			index++;
 			continue;
 		}
@@ -149,15 +149,15 @@ function tokenize(source: string): Token[] {
 			while (index < source.length && isNameChar(source[index])) {
 				// `::` separates an axis from its node test; a single colon is
 				// part of a qualified name.
-				if (source[index] === ':' && source[index + 1] === ':') break;
+				if (source[index] === ":" && source[index + 1] === ":") break;
 				index++;
 			}
-			tokens.push({ type: 'name', value: source.slice(start, index) });
+			tokens.push({ type: "name", value: source.slice(start, index) });
 			continue;
 		}
 
 		if (SINGLE_OPERATORS.includes(char)) {
-			tokens.push({ type: 'operator', value: char });
+			tokens.push({ type: "operator", value: char });
 			index++;
 			continue;
 		}
@@ -166,7 +166,7 @@ function tokenize(source: string): Token[] {
 		return [];
 	}
 
-	tokens.push({ type: 'eof', value: '' });
+	tokens.push({ type: "eof", value: "" });
 	return tokens;
 }
 
@@ -175,22 +175,22 @@ function tokenize(source: string): Token[] {
 /* -------------------------------------------------------------------------- */
 
 const AXES = new Set<Axis>([
-	'ancestor',
-	'ancestor-or-self',
-	'attribute',
-	'child',
-	'descendant',
-	'descendant-or-self',
-	'following',
-	'following-sibling',
-	'namespace',
-	'parent',
-	'preceding',
-	'preceding-sibling',
-	'self',
+	"ancestor",
+	"ancestor-or-self",
+	"attribute",
+	"child",
+	"descendant",
+	"descendant-or-self",
+	"following",
+	"following-sibling",
+	"namespace",
+	"parent",
+	"preceding",
+	"preceding-sibling",
+	"self",
 ]);
 
-const NODE_TEST_FUNCTIONS = new Set(['node', 'text', 'comment', 'processing-instruction']);
+const NODE_TEST_FUNCTIONS = new Set(["node", "text", "comment", "processing-instruction"]);
 
 /** Function name -> [minimum, maximum] argument count. Unknown functions and
  * wrong arities make the whole XPath expression invalid, like pugixml. */
@@ -199,18 +199,18 @@ const FUNCTION_ARITY: Record<string, [number, number]> = {
 	position: [0, 0],
 	count: [1, 1],
 	id: [1, 1],
-	'local-name': [0, 1],
-	'namespace-uri': [0, 1],
+	"local-name": [0, 1],
+	"namespace-uri": [0, 1],
 	name: [0, 1],
 	string: [0, 1],
 	concat: [2, Number.POSITIVE_INFINITY],
-	'starts-with': [2, 2],
+	"starts-with": [2, 2],
 	contains: [2, 2],
-	'substring-before': [2, 2],
-	'substring-after': [2, 2],
+	"substring-before": [2, 2],
+	"substring-after": [2, 2],
 	substring: [2, 3],
-	'string-length': [0, 1],
-	'normalize-space': [0, 1],
+	"string-length": [0, 1],
+	"normalize-space": [0, 1],
 	translate: [3, 3],
 	boolean: [1, 1],
 	not: [1, 1],
@@ -222,13 +222,13 @@ const FUNCTION_ARITY: Record<string, [number, number]> = {
 	floor: [1, 1],
 	ceiling: [1, 1],
 	round: [1, 1],
-	'string-join': [1, 2],
+	"string-join": [1, 2],
 	raw: [0, 1],
-	'upper-case': [1, 1],
-	'lower-case': [1, 1],
-	'title-case': [1, 1],
-	'camel-case': [1, 1],
-	'snake-case': [1, 1],
+	"upper-case": [1, 1],
+	"lower-case": [1, 1],
+	"title-case": [1, 1],
+	"camel-case": [1, 1],
+	"snake-case": [1, 1],
 };
 
 class Parser {
@@ -245,7 +245,7 @@ class Parser {
 		if (!this.valid) return null;
 		const expression = this.parseOr();
 		if (!expression || !this.valid) return null;
-		if (this.peek().type !== 'eof') return null;
+		if (this.peek().type !== "eof") return null;
 		return expression;
 	}
 
@@ -261,12 +261,12 @@ class Parser {
 
 	private isOperator(value: string): boolean {
 		const token = this.peek();
-		return token.type === 'operator' && token.value === value;
+		return token.type === "operator" && token.value === value;
 	}
 
 	private isName(value: string): boolean {
 		const token = this.peek();
-		return token.type === 'name' && token.value === value;
+		return token.type === "name" && token.value === value;
 	}
 
 	private acceptOperator(value: string): boolean {
@@ -286,33 +286,33 @@ class Parser {
 
 	private parseOr(): Expression | null {
 		let left = this.parseAnd();
-		while (left && this.isName('or')) {
+		while (left && this.isName("or")) {
 			this.next();
 			const right = this.parseAnd();
 			if (!right) return null;
-			left = { type: 'binary', operator: 'or', left, right };
+			left = { type: "binary", operator: "or", left, right };
 		}
 		return left;
 	}
 
 	private parseAnd(): Expression | null {
 		let left = this.parseEquality();
-		while (left && this.isName('and')) {
+		while (left && this.isName("and")) {
 			this.next();
 			const right = this.parseEquality();
 			if (!right) return null;
-			left = { type: 'binary', operator: 'and', left, right };
+			left = { type: "binary", operator: "and", left, right };
 		}
 		return left;
 	}
 
 	private parseEquality(): Expression | null {
 		let left = this.parseRelational();
-		while (left && (this.isOperator('=') || this.isOperator('!='))) {
+		while (left && (this.isOperator("=") || this.isOperator("!="))) {
 			const operator = this.next().value;
 			const right = this.parseRelational();
 			if (!right) return null;
-			left = { type: 'binary', operator, left, right };
+			left = { type: "binary", operator, left, right };
 		}
 		return left;
 	}
@@ -321,73 +321,81 @@ class Parser {
 		let left = this.parseAdditive();
 		while (
 			left &&
-			(this.isOperator('<') || this.isOperator('>') || this.isOperator('<=') || this.isOperator('>='))
+			(this.isOperator("<") ||
+				this.isOperator(">") ||
+				this.isOperator("<=") ||
+				this.isOperator(">="))
 		) {
 			const operator = this.next().value;
 			const right = this.parseAdditive();
 			if (!right) return null;
-			left = { type: 'binary', operator, left, right };
+			left = { type: "binary", operator, left, right };
 		}
 		return left;
 	}
 
 	private parseAdditive(): Expression | null {
 		let left = this.parseMultiplicative();
-		while (left && (this.isOperator('+') || this.isOperator('-'))) {
+		while (left && (this.isOperator("+") || this.isOperator("-"))) {
 			const operator = this.next().value;
 			const right = this.parseMultiplicative();
 			if (!right) return null;
-			left = { type: 'binary', operator, left, right };
+			left = { type: "binary", operator, left, right };
 		}
 		return left;
 	}
 
 	private parseMultiplicative(): Expression | null {
 		let left = this.parseUnary();
-		while (left && (this.isOperator('*') || this.isName('div') || this.isName('mod'))) {
+		while (left && (this.isOperator("*") || this.isName("div") || this.isName("mod"))) {
 			const operator = this.next().value;
 			const right = this.parseUnary();
 			if (!right) return null;
-			left = { type: 'binary', operator, left, right };
+			left = { type: "binary", operator, left, right };
 		}
 		return left;
 	}
 
 	private parseUnary(): Expression | null {
-		if (this.acceptOperator('-')) {
+		if (this.acceptOperator("-")) {
 			const expression = this.parseUnary();
-			return expression ? { type: 'unary', operator: '-', expression } : null;
+			return expression ? { type: "unary", operator: "-", expression } : null;
 		}
 		return this.parseUnion();
 	}
 
 	private parseUnion(): Expression | null {
 		let left = this.parsePathExpression();
-		while (left && this.acceptOperator('|')) {
+		while (left && this.acceptOperator("|")) {
 			const right = this.parsePathExpression();
 			if (!right) return null;
-			left = { type: 'binary', operator: '|', left, right };
+			left = { type: "binary", operator: "|", left, right };
 		}
 		return left;
 	}
 
 	private startsStep(): boolean {
 		const token = this.peek();
-		if (token.type === 'operator') {
-			return token.value === '.' || token.value === '..' || token.value === '@' || token.value === '*';
+		if (token.type === "operator") {
+			return (
+				token.value === "." ||
+				token.value === ".." ||
+				token.value === "@" ||
+				token.value === "*"
+			);
 		}
-		if (token.type !== 'name') return false;
+		if (token.type !== "name") return false;
 
 		const following = this.peek(1);
-		if (following.type === 'operator' && following.value === '::') return true;
-		if (following.type === 'operator' && following.value === '(') {
+		if (following.type === "operator" && following.value === "::") return true;
+		if (following.type === "operator" && following.value === "(") {
 			return NODE_TEST_FUNCTIONS.has(token.value);
 		}
 		return true;
 	}
 
 	private parsePathExpression(): Expression | null {
-		if (this.isOperator('/') || this.isOperator('//')) {
+		if (this.isOperator("/") || this.isOperator("//")) {
 			return this.parseAbsolutePath();
 		}
 
@@ -397,26 +405,26 @@ class Parser {
 			if (!first) return null;
 			steps.push(first);
 			if (!this.parsePathTail(steps)) return null;
-			return { type: 'path', absolute: false, steps };
+			return { type: "path", absolute: false, steps };
 		}
 
 		let expression = this.parsePrimary();
 		if (!expression) return null;
 
-		if (this.isOperator('[')) {
+		if (this.isOperator("[")) {
 			const predicates: Predicate[] = [];
-			while (this.acceptOperator('[')) {
+			while (this.acceptOperator("[")) {
 				const predicate = this.parseOr();
-				if (!predicate || !this.expectOperator(']')) return null;
+				if (!predicate || !this.expectOperator("]")) return null;
 				predicates.push({ expression: predicate });
 			}
-			expression = { type: 'filter', expression, predicates };
+			expression = { type: "filter", expression, predicates };
 		}
 
-		if (this.isOperator('/') || this.isOperator('//')) {
+		if (this.isOperator("/") || this.isOperator("//")) {
 			const steps: Step[] = [];
 			if (!this.parsePathTail(steps)) return null;
-			return { type: 'path', start: expression, absolute: false, steps };
+			return { type: "path", start: expression, absolute: false, steps };
 		}
 
 		return expression;
@@ -424,37 +432,37 @@ class Parser {
 
 	private parseAbsolutePath(): Expression {
 		const steps: Step[] = [];
-		if (this.acceptOperator('/')) {
+		if (this.acceptOperator("/")) {
 			if (this.startsStep()) {
 				const first = this.parseStep();
-				if (!first) return { type: 'path', absolute: true, steps: [] };
+				if (!first) return { type: "path", absolute: true, steps: [] };
 				steps.push(first);
 				this.parsePathTail(steps);
 			}
 		} else {
-			this.expectOperator('//');
-			steps.push({ axis: 'descendant-or-self', test: { kind: 'node' }, predicates: [] });
+			this.expectOperator("//");
+			steps.push({ axis: "descendant-or-self", test: { kind: "node" }, predicates: [] });
 			const first = this.parseStep();
 			if (!first) {
 				this.valid = false;
-				return { type: 'path', absolute: true, steps: [] };
+				return { type: "path", absolute: true, steps: [] };
 			}
 			steps.push(first);
 			this.parsePathTail(steps);
 		}
-		return { type: 'path', absolute: true, steps };
+		return { type: "path", absolute: true, steps };
 	}
 
 	private parsePathTail(steps: Step[]): boolean {
 		for (;;) {
-			if (this.acceptOperator('//')) {
-				steps.push({ axis: 'descendant-or-self', test: { kind: 'node' }, predicates: [] });
+			if (this.acceptOperator("//")) {
+				steps.push({ axis: "descendant-or-self", test: { kind: "node" }, predicates: [] });
 				const step = this.parseStep();
 				if (!step) return false;
 				steps.push(step);
 				continue;
 			}
-			if (this.acceptOperator('/')) {
+			if (this.acceptOperator("/")) {
 				const step = this.parseStep();
 				if (!step) return false;
 				steps.push(step);
@@ -465,15 +473,19 @@ class Parser {
 	}
 
 	private parseStep(): Step | null {
-		let axis: Axis = 'child';
+		let axis: Axis = "child";
 
-		if (this.acceptOperator('@')) {
-			axis = 'attribute';
-		} else if (this.acceptOperator('..')) {
-			return this.parsePredicates({ axis: 'parent', test: { kind: 'node' }, predicates: [] });
-		} else if (this.acceptOperator('.')) {
-			return this.parsePredicates({ axis: 'self', test: { kind: 'node' }, predicates: [] });
-		} else if (this.peek().type === 'name' && this.peek(1).type === 'operator' && this.peek(1).value === '::') {
+		if (this.acceptOperator("@")) {
+			axis = "attribute";
+		} else if (this.acceptOperator("..")) {
+			return this.parsePredicates({ axis: "parent", test: { kind: "node" }, predicates: [] });
+		} else if (this.acceptOperator(".")) {
+			return this.parsePredicates({ axis: "self", test: { kind: "node" }, predicates: [] });
+		} else if (
+			this.peek().type === "name" &&
+			this.peek(1).type === "operator" &&
+			this.peek(1).value === "::"
+		) {
 			const axisName = this.next().value as Axis;
 			this.next(); // ::
 			if (!AXES.has(axisName)) {
@@ -489,9 +501,9 @@ class Parser {
 	}
 
 	private parsePredicates(step: Step): Step {
-		while (this.acceptOperator('[')) {
+		while (this.acceptOperator("[")) {
 			const expression = this.parseOr();
-			if (!expression || !this.expectOperator(']')) return step;
+			if (!expression || !this.expectOperator("]")) return step;
 			step.predicates.push({ expression });
 		}
 		return step;
@@ -500,19 +512,19 @@ class Parser {
 	private parseNodeTest(): NodeTest | null {
 		const token = this.peek();
 
-		if (token.type === 'operator' && token.value === '*') {
+		if (token.type === "operator" && token.value === "*") {
 			this.next();
-			return { kind: 'any' };
+			return { kind: "any" };
 		}
 
-		if (token.type !== 'name') {
+		if (token.type !== "name") {
 			this.valid = false;
 			return null;
 		}
 
 		const name = token.value;
 
-		if (this.peek(1).type === 'operator' && this.peek(1).value === '(') {
+		if (this.peek(1).type === "operator" && this.peek(1).value === "(") {
 			if (!NODE_TEST_FUNCTIONS.has(name)) {
 				this.valid = false;
 				return null;
@@ -520,68 +532,73 @@ class Parser {
 			this.next(); // name
 			this.next(); // (
 			let target: string | undefined;
-			if (this.peek().type === 'string') target = this.next().value;
-			if (!this.expectOperator(')')) return null;
+			if (this.peek().type === "string") target = this.next().value;
+			if (!this.expectOperator(")")) return null;
 
-			if (name === 'node') return { kind: 'node' };
-			if (name === 'text') return { kind: 'text' };
-			if (name === 'comment') return { kind: 'comment' };
-			return { kind: 'processing-instruction', target };
+			if (name === "node") return { kind: "node" };
+			if (name === "text") return { kind: "text" };
+			if (name === "comment") return { kind: "comment" };
+			return { kind: "processing-instruction", target };
 		}
 
 		this.next();
 		// Handle `prefix:*`.
-		if (name.endsWith(':') && this.acceptOperator('*')) return { kind: 'name', name: `${name}*` };
-		return { kind: 'name', name };
+		if (name.endsWith(":") && this.acceptOperator("*"))
+			return { kind: "name", name: `${name}*` };
+		return { kind: "name", name };
 	}
 
 	private parsePrimary(): Expression | null {
 		const token = this.peek();
 
-		if (token.type === 'string') {
+		if (token.type === "string") {
 			this.next();
-			return { type: 'literal', value: token.value };
+			return { type: "literal", value: token.value };
 		}
-		if (token.type === 'number') {
+		if (token.type === "number") {
 			this.next();
-			return { type: 'number', value: Number(token.value) };
+			return { type: "number", value: Number(token.value) };
 		}
-		if (token.type === 'operator' && token.value === '(') {
+		if (token.type === "operator" && token.value === "(") {
 			this.next();
 			const expression = this.parseOr();
-			if (!expression || !this.expectOperator(')')) return null;
+			if (!expression || !this.expectOperator(")")) return null;
 			return expression;
 		}
-		if (token.type === 'operator' && token.value === '$') {
+		if (token.type === "operator" && token.value === "$") {
 			this.next();
-			if (this.peek().type !== 'name') {
+			if (this.peek().type !== "name") {
 				this.valid = false;
 				return null;
 			}
 			this.next();
 			// No variables exist in camaro templates.
-			return { type: 'literal', value: '' };
+			return { type: "literal", value: "" };
 		}
-		if (token.type === 'name' && this.peek(1).type === 'operator' && this.peek(1).value === '(') {
+		if (
+			token.type === "name" &&
+			this.peek(1).type === "operator" &&
+			this.peek(1).value === "("
+		) {
 			const name = this.next().value;
 			this.next(); // (
 			const args: Expression[] = [];
-			if (!this.isOperator(')')) {
+			if (!this.isOperator(")")) {
 				for (;;) {
 					const argument = this.parseOr();
 					if (!argument) return null;
 					args.push(argument);
-					if (this.acceptOperator(',')) continue;
+					if (this.acceptOperator(",")) continue;
 					break;
 				}
 			}
-			if (!this.expectOperator(')')) return null;
+			if (!this.expectOperator(")")) return null;
 			const arity = FUNCTION_ARITY[name];
 			if (!arity || args.length < arity[0] || args.length > arity[1]) {
 				this.valid = false;
 				return null;
 			}
-			return { type: 'function', name, args };
+			return { type: "function", name, args };
 		}
 
 		this.valid = false;
@@ -598,74 +615,89 @@ export function parseXPath(source: string): Expression | null {
 /* -------------------------------------------------------------------------- */
 
 function nodeItem(node: XmlNode): XPathItem {
-	return { kind: 'node', node, order: node.order };
+	return { kind: "node", node, order: node.order };
 }
 
 function attributeItem(attribute: XmlAttribute): XPathItem {
-	return { kind: 'attribute', attribute, order: attribute.order };
+	return { kind: "attribute", attribute, order: attribute.order };
 }
 
 function itemNode(item: XPathItem): XmlNode | null {
-	return item.kind === 'node' ? item.node : null;
+	return item.kind === "node" ? item.node : null;
 }
 
 export function itemStringValue(item: XPathItem): string {
-	if (item.kind === 'attribute') return item.attribute.value;
+	if (item.kind === "attribute") return item.attribute.value;
 	const node = item.node;
 
 	switch (node.type) {
-		case 'text':
-		case 'cdata':
+		case "text":
+		case "cdata":
 			return node.value;
-		case 'element':
-		case 'document': {
-			let value = '';
+		case "element":
+		case "document": {
+			let value = "";
 			for (const child of node.children) {
-				if (child.type === 'text' || child.type === 'cdata') value += child.value;
-				else if (child.type === 'element') value += itemStringValue(nodeItem(child));
+				if (child.type === "text" || child.type === "cdata") value += child.value;
+				else if (child.type === "element") value += itemStringValue(nodeItem(child));
 			}
 			return value;
 		}
 		default:
-			return '';
+			return "";
 	}
 }
 
 const NUMBER_PATTERN = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 export function stringToNumber(value: string): number {
-	const trimmed = value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+	const trimmed = value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
 	if (!NUMBER_PATTERN.test(trimmed)) return Number.NaN;
 	return Number(trimmed);
 }
 
 export function numberToString(value: number): string {
-	if (Number.isNaN(value)) return 'NaN';
-	if (value === Infinity) return 'Infinity';
-	if (value === -Infinity) return '-Infinity';
-	if (Object.is(value, -0)) return '0';
-	if (Number.isInteger(value)) return String(value);
-	return String(value);
+	if (Number.isNaN(value)) return "NaN";
+	if (value === Infinity) return "Infinity";
+	if (value === -Infinity) return "-Infinity";
+	if (value === 0) return "0";
+
+	// Match pugixml's fixed-notation conversion with DBL_DIG+1 significant digits.
+	const match = /^(-?)(\d)\.(\d+)e([+-]\d+)$/.exec(value.toExponential(15));
+	if (!match) return String(value);
+	const digits = (match[2] + match[3]).replace(/0+$/, "");
+	let exponent = Number(match[4]) + 1;
+	let result = match[1];
+
+	if (exponent <= 0) {
+		result += "0." + "0".repeat(-exponent) + digits;
+	} else {
+		let index = 0;
+		for (; exponent > 0; exponent--) result += index < digits.length ? digits[index++] : "0";
+		if (index < digits.length) result += "." + digits.slice(index);
+	}
+
+	return result;
 }
 
 function toBoolean(value: XPathValue): boolean {
 	if (Array.isArray(value)) return value.length > 0;
-	if (typeof value === 'boolean') return value;
-	if (typeof value === 'number') return value !== 0 && !Number.isNaN(value);
+	if (typeof value === "boolean") return value;
+	if (typeof value === "number") return value !== 0 && !Number.isNaN(value);
 	return value.length > 0;
 }
 
 function toStringValue(value: XPathValue): string {
-	if (Array.isArray(value)) return value.length ? itemStringValue(value[0]) : '';
-	if (typeof value === 'string') return value;
-	if (typeof value === 'number') return numberToString(value);
-	return value ? 'true' : 'false';
+	if (Array.isArray(value)) return value.length ? itemStringValue(value[0]) : "";
+	if (typeof value === "string") return value;
+	if (typeof value === "number") return numberToString(value);
+	return value ? "true" : "false";
 }
 
 function toNumberValue(value: XPathValue): number {
 	if (Array.isArray(value)) return stringToNumber(toStringValue(value));
-	if (typeof value === 'number') return value;
-	if (typeof value === 'boolean') return value ? 1 : 0;
+	if (typeof value === "number") return value;
+	if (typeof value === "boolean") return value ? 1 : 0;
 	return stringToNumber(value);
 }
 
@@ -680,12 +712,12 @@ function rootNode(node: XmlNode): XmlNode {
 }
 
 function itemRoot(item: XPathItem): XmlNode {
-	if (item.kind === 'attribute') return rootNode(item.attribute.owner);
+	if (item.kind === "attribute") return rootNode(item.attribute.owner);
 	return rootNode(item.node);
 }
 
 function childNodes(node: XmlNode): XmlNode[] {
-	return node.type === 'element' || node.type === 'document' ? node.children : [];
+	return node.type === "element" || node.type === "document" ? node.children : [];
 }
 
 function allDescendants(node: XmlNode): XmlNode[] {
@@ -705,70 +737,82 @@ function siblings(node: XmlNode): XmlNode[] {
 }
 
 function parentItem(item: XPathItem): XPathItem | null {
-	if (item.kind === 'attribute') return nodeItem(item.attribute.owner);
+	if (item.kind === "attribute") return nodeItem(item.attribute.owner);
 	if (!item.node.parent) return null;
 	return nodeItem(item.node.parent);
 }
 
 function matchesName(name: string, test: string): boolean {
-	if (test === '*') return true;
-	if (test.endsWith(':*')) return name.startsWith(test.slice(0, -1));
+	if (test === "*") return true;
+	if (test.endsWith(":*")) return name.startsWith(test.slice(0, -1));
 	return name === test;
 }
 
-function matchesTest(item: XPathItem, test: NodeTest): boolean {
-	if (test.kind === 'node') return true;
+function matchesTest(item: XPathItem, test: NodeTest, axis: Axis): boolean {
+	if (test.kind === "node") return true;
 
-	if (test.kind === 'text' || test.kind === 'comment' || test.kind === 'processing-instruction') {
+	if (test.kind === "text" || test.kind === "comment" || test.kind === "processing-instruction") {
 		// camaro's XML parser never materialises comments or PIs.
-		return test.kind === 'text' && item.kind === 'node' && (item.node.type === 'text' || item.node.type === 'cdata');
+		return (
+			test.kind === "text" &&
+			item.kind === "node" &&
+			(item.node.type === "text" || item.node.type === "cdata")
+		);
 	}
 
-	if (test.kind === 'any') {
-		if (item.kind === 'attribute') return true;
-		return item.node.type === 'element';
+	if (test.kind === "any") {
+		if (axis === "attribute") return item.kind === "attribute";
+		return item.kind === "node" && item.node.type === "element";
 	}
 
-	if (item.kind === 'attribute') {
-		return test.kind === 'name' && matchesName(item.attribute.name, test.name);
+	if (axis === "attribute") {
+		return (
+			test.kind === "name" &&
+			item.kind === "attribute" &&
+			matchesName(item.attribute.name, test.name)
+		);
 	}
 
-	return item.node.type === 'element' && test.kind === 'name' && matchesName(item.node.name, test.name);
+	return (
+		item.kind === "node" &&
+		item.node.type === "element" &&
+		test.kind === "name" &&
+		matchesName(item.node.name, test.name)
+	);
 }
 
 function axisItems(item: XPathItem, axis: Axis): XPathItem[] {
 	switch (axis) {
-		case 'self':
+		case "self":
 			return [item];
 
-		case 'child': {
-			const node = item.kind === 'attribute' ? item.attribute.owner : item.node;
-			return childNodes(node).map(nodeItem);
+		case "child": {
+			if (item.kind === "attribute") return [];
+			return childNodes(item.node).map(nodeItem);
 		}
 
-		case 'attribute': {
-			const element = item.kind === 'attribute' ? item.attribute.owner : item.node;
-			if (element.type !== 'element') return [];
-			return element.attributes.map(attributeItem);
+		case "attribute": {
+			if (item.kind === "attribute" || item.node.type !== "element") return [];
+			return item.node.attributes.map(attributeItem);
 		}
 
-		case 'descendant': {
+		case "descendant": {
 			const node = itemNode(item);
 			return node ? allDescendants(node).map(nodeItem) : [];
 		}
 
-		case 'descendant-or-self': {
+		case "descendant-or-self": {
 			const node = itemNode(item);
 			if (!node) return [item];
 			return [item, ...allDescendants(node).map(nodeItem)];
 		}
 
-		case 'parent': {
+		case "parent": {
 			const parent = parentItem(item);
 			return parent ? [parent] : [];
 		}
 
-		case 'ancestor': {
+		case "ancestor": {
 			const result: XPathItem[] = [];
 			let current = parentItem(item);
 			while (current) {
@@ -778,7 +822,7 @@ function axisItems(item: XPathItem, axis: Axis): XPathItem[] {
 			return result;
 		}
 
-		case 'ancestor-or-self': {
+		case "ancestor-or-self": {
 			const result: XPathItem[] = [item];
 			let current = parentItem(item);
 			while (current) {
@@ -788,23 +832,31 @@ function axisItems(item: XPathItem, axis: Axis): XPathItem[] {
 			return result;
 		}
 
-		case 'following-sibling':
-		case 'preceding-sibling': {
-			if (item.kind === 'attribute') return [];
+		case "following-sibling":
+		case "preceding-sibling": {
+			if (item.kind === "attribute") return [];
 			const group = siblings(item.node);
 			const index = group.indexOf(item.node);
 			if (index === -1) return [];
-			if (axis === 'following-sibling') return group.slice(index + 1).map(nodeItem);
+			if (axis === "following-sibling") return group.slice(index + 1).map(nodeItem);
 			const result: XPathItem[] = [];
 			for (let i = index - 1; i >= 0; i--) result.push(nodeItem(group[i]));
 			return result;
 		}
 
-		case 'following': {
+		case "following": {
+			if (item.kind === "attribute") {
+				const owner = nodeItem(item.attribute.owner);
+				return [
+					...allDescendants(item.attribute.owner).map(nodeItem),
+					...axisItems(owner, "following"),
+				];
+			}
 			const node = itemNode(item);
 			if (!node) return [];
 			const descendantsGeneration = nextSeenGeneration();
-			for (const descendant of allDescendants(node)) markSeenOrder(descendantsGeneration, descendant.order);
+			for (const descendant of allDescendants(node))
+				markSeenOrder(descendantsGeneration, descendant.order);
 			const root = rootNode(node);
 			const result: XPathItem[] = [];
 			const all = allDescendants(root);
@@ -821,9 +873,11 @@ function axisItems(item: XPathItem, axis: Axis): XPathItem[] {
 			return result;
 		}
 
-		case 'preceding': {
+		case "preceding": {
+			if (item.kind === "attribute")
+				return axisItems(nodeItem(item.attribute.owner), "preceding");
 			const node = itemNode(item);
-			if (!node) return [];
+			if (!node || !node.parent) return [];
 			const ancestorsGeneration = nextSeenGeneration();
 			let current: XmlNode | null = node.parent;
 			while (current) {
@@ -840,7 +894,7 @@ function axisItems(item: XPathItem, axis: Axis): XPathItem[] {
 			return result.reverse();
 		}
 
-		case 'namespace':
+		case "namespace":
 			return [];
 	}
 }
@@ -879,7 +933,7 @@ function dedupe(items: XPathItem[]): XPathItem[] {
 	const generation = nextSeenGeneration();
 	const result: XPathItem[] = [];
 	for (const item of items) {
-		const key = item.kind === 'node' ? item.node.order : item.attribute.order;
+		const key = item.kind === "node" ? item.node.order : item.attribute.order;
 		if (isSeenOrder(generation, key)) continue;
 		markSeenOrder(generation, key);
 		result.push(item);
@@ -892,21 +946,33 @@ function dedupe(items: XPathItem[]): XPathItem[] {
 /* -------------------------------------------------------------------------- */
 
 function docItem(context: XPathContext): XPathItem {
-	return nodeItem(rootNode(context.item.kind === 'attribute' ? context.item.attribute.owner : context.item.node));
+	return nodeItem(
+		rootNode(
+			context.item.kind === "attribute" ? context.item.attribute.owner : context.item.node,
+		),
+	);
 }
 
 function makeContext(item: XPathItem, position: number, size: number): XPathContext {
 	return { item, position, size };
 }
 
-function applyPredicates(items: XPathItem[], predicates: Predicate[], context: XPathContext): XPathItem[] {
+function applyPredicates(
+	items: XPathItem[],
+	predicates: Predicate[],
+	context: XPathContext,
+): XPathItem[] {
 	let current = items;
 	for (const predicate of predicates) {
 		const size = current.length;
 		const next: XPathItem[] = [];
 		for (let index = 0; index < current.length; index++) {
-			const value = evalExpression(predicate.expression, makeContext(current[index], index + 1, size), context);
-			if (typeof value === 'number') {
+			const value = evalExpression(
+				predicate.expression,
+				makeContext(current[index], index + 1, size),
+				context,
+			);
+			if (typeof value === "number") {
 				if (value === index + 1) next.push(current[index]);
 			} else if (toBoolean(value)) {
 				next.push(current[index]);
@@ -920,7 +986,9 @@ function applyPredicates(items: XPathItem[], predicates: Predicate[], context: X
 function applyStep(items: XPathItem[], step: Step, context: XPathContext): XPathItem[] {
 	const result: XPathItem[] = [];
 	for (const item of items) {
-		const candidates = axisItems(item, step.axis).filter((candidate) => matchesTest(candidate, step.test));
+		const candidates = axisItems(item, step.axis).filter((candidate) =>
+			matchesTest(candidate, step.test, step.axis),
+		);
 		const filtered = applyPredicates(candidates, step.predicates, context);
 		result.push(...filtered);
 	}
@@ -932,7 +1000,7 @@ function applyStep(items: XPathItem[], step: Step, context: XPathContext): XPath
 
 function evalNodeSet(expression: Expression, context: XPathContext): XPathItem[] {
 	switch (expression.type) {
-		case 'path': {
+		case "path": {
 			let current: XPathItem[];
 			if (expression.start) {
 				current = evalNodeSet(expression.start, context);
@@ -946,13 +1014,13 @@ function evalNodeSet(expression: Expression, context: XPathContext): XPathItem[]
 			return current;
 		}
 
-		case 'filter': {
+		case "filter": {
 			const items = evalNodeSet(expression.expression, context);
 			return applyPredicates(items, expression.predicates, context);
 		}
 
-		case 'binary':
-			if (expression.operator === '|') {
+		case "binary":
+			if (expression.operator === "|") {
 				const left = evalNodeSet(expression.left, context);
 				const right = evalNodeSet(expression.right, context);
 				return dedupe([...left, ...right]).sort((a, b) => a.order - b.order);
@@ -967,28 +1035,33 @@ function compareValues(operator: string, left: XPathValue, right: XPathValue): b
 	const leftSet = Array.isArray(left);
 	const rightSet = Array.isArray(right);
 
-	const relational = operator === '<' || operator === '>' || operator === '<=' || operator === '>=';
+	const relational =
+		operator === "<" || operator === ">" || operator === "<=" || operator === ">=";
 	const compare = (a: number, b: number): boolean => {
 		switch (operator) {
-			case '<':
+			case "<":
 				return a < b;
-			case '>':
+			case ">":
 				return a > b;
-			case '<=':
+			case "<=":
 				return a <= b;
-			case '>=':
+			case ">=":
 				return a >= b;
 			default:
 				return false;
 		}
 	};
 
-	const equal = (a: string, b: string): boolean => (operator === '=' ? a === b : a !== b);
+	const equal = (a: string, b: string): boolean => (operator === "=" ? a === b : a !== b);
 
 	if (relational) {
 		const pairs = (): boolean => {
-			const leftValues = leftSet ? left.map((item) => stringToNumber(itemStringValue(item))) : [toNumberValue(left)];
-			const rightValues = rightSet ? right.map((item) => stringToNumber(itemStringValue(item))) : [toNumberValue(right)];
+			const leftValues = leftSet
+				? left.map((item) => stringToNumber(itemStringValue(item)))
+				: [toNumberValue(left)];
+			const rightValues = rightSet
+				? right.map((item) => stringToNumber(itemStringValue(item)))
+				: [toNumberValue(right)];
 			for (const a of leftValues) for (const b of rightValues) if (compare(a, b)) return true;
 			return false;
 		};
@@ -996,7 +1069,8 @@ function compareValues(operator: string, left: XPathValue, right: XPathValue): b
 	}
 
 	if (leftSet && rightSet) {
-		for (const a of left) for (const b of right) if (equal(itemStringValue(a), itemStringValue(b))) return true;
+		for (const a of left)
+			for (const b of right) if (equal(itemStringValue(a), itemStringValue(b))) return true;
 		return false;
 	}
 
@@ -1004,15 +1078,15 @@ function compareValues(operator: string, left: XPathValue, right: XPathValue): b
 		const set = (leftSet ? left : right) as XPathItem[];
 		const other = leftSet ? right : left;
 
-		if (typeof other === 'boolean') {
+		if (typeof other === "boolean") {
 			const setBoolean = set.length > 0;
-			return operator === '=' ? setBoolean === other : setBoolean !== other;
+			return operator === "=" ? setBoolean === other : setBoolean !== other;
 		}
 
-		if (typeof other === 'number') {
+		if (typeof other === "number") {
 			for (const item of set) {
 				const value = stringToNumber(itemStringValue(item));
-				if (operator === '=' ? value === other : value !== other) return true;
+				if (operator === "=" ? value === other : value !== other) return true;
 			}
 			return false;
 		}
@@ -1024,15 +1098,15 @@ function compareValues(operator: string, left: XPathValue, right: XPathValue): b
 		return false;
 	}
 
-	if (typeof left === 'boolean' || typeof right === 'boolean') {
+	if (typeof left === "boolean" || typeof right === "boolean") {
 		const a = toBoolean(left);
 		const b = toBoolean(right);
-		return operator === '=' ? a === b : a !== b;
+		return operator === "=" ? a === b : a !== b;
 	}
-	if (typeof left === 'number' || typeof right === 'number') {
+	if (typeof left === "number" || typeof right === "number") {
 		const a = toNumberValue(left);
 		const b = toNumberValue(right);
-		return operator === '=' ? a === b : a !== b;
+		return operator === "=" ? a === b : a !== b;
 	}
 	return equal(toStringValue(left), toStringValue(right));
 }
@@ -1041,15 +1115,15 @@ function arithmetic(operator: string, left: XPathValue, right: XPathValue): numb
 	const a = toNumberValue(left);
 	const b = toNumberValue(right);
 	switch (operator) {
-		case '+':
+		case "+":
 			return a + b;
-		case '-':
+		case "-":
 			return a - b;
-		case '*':
+		case "*":
 			return a * b;
-		case 'div':
+		case "div":
 			return a / b;
-		case 'mod':
+		case "mod":
 			// XPath's mod follows the sign of the dividend (like C fmod).
 			return a % b;
 		default:
@@ -1057,32 +1131,43 @@ function arithmetic(operator: string, left: XPathValue, right: XPathValue): numb
 	}
 }
 
-function evalExpression(expression: Expression, context: XPathContext, rootContext: XPathContext): XPathValue {
+function evalExpression(
+	expression: Expression,
+	context: XPathContext,
+	rootContext: XPathContext,
+): XPathValue {
 	switch (expression.type) {
-		case 'literal':
+		case "literal":
 			return expression.value;
-		case 'number':
+		case "number":
 			return expression.value;
-		case 'path':
-		case 'filter':
+		case "path":
+		case "filter":
 			return evalNodeSet(expression, context);
-		case 'unary':
+		case "unary":
 			return -toNumberValue(evalExpression(expression.expression, context, rootContext));
-		case 'binary': {
-			if (expression.operator === '|') return evalNodeSet(expression, context);
-			if (expression.operator === 'and') {
+		case "binary": {
+			if (expression.operator === "|") return evalNodeSet(expression, context);
+			if (expression.operator === "and") {
 				return (
 					toBoolean(evalExpression(expression.left, context, rootContext)) &&
 					toBoolean(evalExpression(expression.right, context, rootContext))
 				);
 			}
-			if (expression.operator === 'or') {
+			if (expression.operator === "or") {
 				return (
 					toBoolean(evalExpression(expression.left, context, rootContext)) ||
 					toBoolean(evalExpression(expression.right, context, rootContext))
 				);
 			}
-			if (expression.operator === '=' || expression.operator === '!=' || expression.operator === '<' || expression.operator === '>' || expression.operator === '<=' || expression.operator === '>=') {
+			if (
+				expression.operator === "=" ||
+				expression.operator === "!=" ||
+				expression.operator === "<" ||
+				expression.operator === ">" ||
+				expression.operator === "<=" ||
+				expression.operator === ">="
+			) {
 				const left = evalExpression(expression.left, context, rootContext);
 				const right = evalExpression(expression.right, context, rootContext);
 				return compareValues(expression.operator, left, right);
@@ -1091,7 +1176,7 @@ function evalExpression(expression: Expression, context: XPathContext, rootConte
 			const right = evalExpression(expression.right, context, rootContext);
 			return arithmetic(expression.operator, left, right);
 		}
-		case 'function':
+		case "function":
 			return evalFunction(expression.name, expression.args, context, rootContext);
 	}
 }
@@ -1102,15 +1187,15 @@ function firstNode(items: XPathItem[]): XPathItem | null {
 }
 
 function itemName(item: XPathItem | null): string {
-	if (!item) return '';
-	if (item.kind === 'attribute') return item.attribute.name;
-	if (item.node.type === 'element') return item.node.name;
-	return '';
+	if (!item) return "";
+	if (item.kind === "attribute") return item.attribute.name;
+	if (item.node.type === "element") return item.node.name;
+	return "";
 }
 
 function itemLocalName(item: XPathItem | null): string {
 	const name = itemName(item);
-	const colon = name.indexOf(':');
+	const colon = name.indexOf(":");
 	return colon === -1 ? name : name.slice(colon + 1);
 }
 
@@ -1122,16 +1207,16 @@ function toCharacters(value: string): string | string[] {
 function xpathSubstring(value: string, start: number, length?: number): string {
 	const first = Math.floor(start + 0.5);
 	const last = length === undefined ? Infinity : first + Math.floor(length + 0.5);
-	if (Number.isNaN(first) || Number.isNaN(last) || last <= 1) return '';
+	if (Number.isNaN(first) || Number.isNaN(last) || last <= 1) return "";
 
 	const part = toCharacters(value).slice(Math.max(first - 1, 0), last - 1);
-	return typeof part === 'string' ? part : part.join('');
+	return typeof part === "string" ? part : part.join("");
 }
 
 function xpathTranslate(value: string, from: string, to: string): string {
 	const source = Array.from(from);
 	const target = Array.from(to);
-	let result = '';
+	let result = "";
 	for (const char of value) {
 		const index = source.indexOf(char);
 		if (index === -1) result += char;
@@ -1147,107 +1232,113 @@ function evalFunction(
 	rootContext: XPathContext,
 ): XPathValue {
 	const arg = (index: number): XPathValue =>
-		index < args.length ? evalExpression(args[index], context, rootContext) : '';
+		index < args.length ? evalExpression(args[index], context, rootContext) : "";
 	const argString = (index: number): string => toStringValue(arg(index));
 	const argNumber = (index: number): number => toNumberValue(arg(index));
-	const argNodes = (index: number): XPathItem[] => (index < args.length ? evalNodeSet(args[index], context) : []);
+	const argNodes = (index: number): XPathItem[] =>
+		index < args.length ? evalNodeSet(args[index], context) : [];
 
 	switch (name) {
-		case 'last':
+		case "last":
 			return context.size;
-		case 'position':
+		case "position":
 			return context.position;
-		case 'count':
+		case "count":
 			return argNodes(0).length;
-		case 'sum': {
+		case "sum": {
 			let total = 0;
 			for (const item of argNodes(0)) total += stringToNumber(itemStringValue(item));
 			return total;
 		}
-		case 'string':
+		case "string":
 			if (args.length === 0) return itemStringValue(context.item);
 			return argString(0);
-		case 'number':
+		case "number":
 			if (args.length === 0) return stringToNumber(itemStringValue(context.item));
 			return argNumber(0);
-		case 'boolean':
+		case "boolean":
 			if (args.length === 0) return true;
 			return toBoolean(arg(0));
-		case 'not':
+		case "not":
 			return !toBoolean(arg(0));
-		case 'true':
+		case "true":
 			return true;
-		case 'false':
+		case "false":
 			return false;
-		case 'concat':
-			if (args.length < 2) return '';
-			return args.map((_, index) => argString(index)).join('');
-		case 'starts-with':
+		case "concat":
+			if (args.length < 2) return "";
+			return args.map((_, index) => argString(index)).join("");
+		case "starts-with":
 			return argString(0).startsWith(argString(1));
-		case 'contains':
+		case "contains":
 			return argString(0).includes(argString(1));
-		case 'substring-before': {
+		case "substring-before": {
 			const value = argString(0);
 			const search = argString(1);
 			const index = value.indexOf(search);
-			return index === -1 ? '' : value.slice(0, index);
+			return index === -1 ? "" : value.slice(0, index);
 		}
-		case 'substring-after': {
+		case "substring-after": {
 			const value = argString(0);
 			const search = argString(1);
 			const index = value.indexOf(search);
-			return index === -1 ? '' : value.slice(index + search.length);
+			return index === -1 ? "" : value.slice(index + search.length);
 		}
-		case 'substring':
-			return xpathSubstring(argString(0), argNumber(1), args.length > 2 ? argNumber(2) : undefined);
-		case 'string-length':
-			return toCharacters(args.length === 0 ? itemStringValue(context.item) : argString(0)).length;
-		case 'normalize-space': {
+		case "substring":
+			return xpathSubstring(
+				argString(0),
+				argNumber(1),
+				args.length > 2 ? argNumber(2) : undefined,
+			);
+		case "string-length":
+			return toCharacters(args.length === 0 ? itemStringValue(context.item) : argString(0))
+				.length;
+		case "normalize-space": {
 			const value = args.length === 0 ? itemStringValue(context.item) : argString(0);
-			return value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '').replace(/[ \t\r\n]+/g, ' ');
+			return value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "").replace(/[ \t\r\n]+/g, " ");
 		}
-		case 'translate':
+		case "translate":
 			return xpathTranslate(argString(0), argString(1), argString(2));
-		case 'name':
+		case "name":
 			return itemName(args.length === 0 ? context.item : firstNode(argNodes(0)));
-		case 'local-name':
+		case "local-name":
 			return itemLocalName(args.length === 0 ? context.item : firstNode(argNodes(0)));
-		case 'namespace-uri':
-			return '';
-		case 'lang':
+		case "namespace-uri":
+			return "";
+		case "lang":
 			return false;
-		case 'floor':
+		case "floor":
 			return Math.floor(argNumber(0));
-		case 'ceiling':
+		case "ceiling":
 			return Math.ceil(argNumber(0));
-		case 'round':
+		case "round":
 			// XPath 1.0 round(): floor(x + 0.5), including negatives.
 			return Math.floor(argNumber(0) + 0.5);
-		case 'string-join': {
+		case "string-join": {
 			const items = argNodes(0);
-			const delimiter = args.length > 1 ? argString(1) : '';
+			const delimiter = args.length > 1 ? argString(1) : "";
 			return items.map((item) => itemStringValue(item)).join(delimiter);
 		}
-		case 'raw': {
+		case "raw": {
 			const item = args.length === 0 ? context.item : firstNode(argNodes(0));
-			if (!item) return '';
-			if (item.kind === 'attribute') return item.attribute.value;
+			if (!item) return "";
+			if (item.kind === "attribute") return "";
 			const node = item.node;
-			if (node.type === 'text' || node.type === 'cdata') return node.value;
+			if (node.type === "text" || node.type === "cdata") return node.value;
 			return serializeNode(node);
 		}
-		case 'upper-case':
+		case "upper-case":
 			return mapCase(argString(0), true);
-		case 'lower-case':
+		case "lower-case":
 			return mapCase(argString(0), false);
-		case 'title-case':
+		case "title-case":
 			return titleCase(argString(0));
-		case 'camel-case':
+		case "camel-case":
 			return camelCase(argString(0));
-		case 'snake-case':
+		case "snake-case":
 			return snakeCase(argString(0));
 		default:
-			return '';
+			return "";
 	}
 }
 
@@ -1271,20 +1362,20 @@ function mapCase(value: string, upper: boolean): string {
 
 	// Characters are mapped one by one because the result must not depend on
 	// the surrounding text, as it does for the final sigma in toLowerCase().
-	let result = '';
+	let result = "";
 	for (const char of value) result += mapCharacter(char, upper);
 	return result;
 }
 
 /** All non-ASCII characters are treated as letters, similarly to XML names. */
 function isLetter(char: string): boolean {
-	return (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || char > '\x7f';
+	return (char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char > "\x7f";
 }
 
-const TITLE_SEPARATORS = new Set('!@#$%^&*/\\<>,;{}|[]-_+=() ');
+const TITLE_SEPARATORS = new Set("!@#$%^&*/\\<>,;{}|[]-_+=() ");
 
 function titleCase(value: string): string {
-	let result = '';
+	let result = "";
 	let start = true;
 	for (const char of value) {
 		result += mapCharacter(char, start);
@@ -1294,13 +1385,13 @@ function titleCase(value: string): string {
 }
 
 function camelCase(value: string): string {
-	let result = '';
+	let result = "";
 	let start = false;
 	for (const char of value) {
 		if (isLetter(char)) {
 			result += mapCharacter(char, start);
 			start = false;
-		} else if (char === ' ') {
+		} else if (char === " ") {
 			start = true;
 		}
 	}
@@ -1308,10 +1399,10 @@ function camelCase(value: string): string {
 }
 
 function snakeCase(value: string): string {
-	let result = '';
+	let result = "";
 	for (const char of value) {
 		if (isLetter(char)) result += mapCharacter(char, false);
-		else if (char === ' ') result += '_';
+		else if (char === " ") result += "_";
 	}
 	return result;
 }
@@ -1349,5 +1440,5 @@ export function evaluateNodeSet(expression: Expression, context: XPathContext): 
 }
 
 export function nodeSetToString(items: XPathItem[]): string {
-	return items.length ? itemStringValue(items[0]) : '';
+	return items.length ? itemStringValue(items[0]) : "";
 }

@@ -1,10 +1,10 @@
-const fs = require('fs');
-const t = require('tape');
-const { prettyPrint } = require('../');
+const fs = require("fs");
+const t = require("tape");
+const { prettyPrint } = require("../");
 
-const xml = fs.readFileSync('examples/simple.xml', 'utf-8');
+const xml = fs.readFileSync("examples/simple.xml", "utf-8");
 
-t.test('pretty print default indentSize', async (t) => {
+t.test("pretty print default indentSize", async (t) => {
 	const prettyStr = await prettyPrint(xml);
 	t.equal(
 		prettyStr,
@@ -14,13 +14,13 @@ t.test('pretty print default indentSize', async (t) => {
     <item>2</item>
   </items>
   <stringfield>hello world</stringfield>
-</root>\n`
+</root>\n`,
 	);
 
 	t.end();
 });
 
-t.test('pretty print indentSize=4', async (t) => {
+t.test("pretty print indentSize=4", async (t) => {
 	const prettyStr = await prettyPrint(xml, { indentSize: 4 });
 	t.equal(
 		prettyStr,
@@ -30,7 +30,7 @@ t.test('pretty print indentSize=4', async (t) => {
         <item>2</item>
     </items>
     <stringfield>hello world</stringfield>
-</root>\n`
+</root>\n`,
 	);
 
 	t.end();

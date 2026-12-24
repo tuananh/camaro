@@ -2,10 +2,7 @@
 	"compilerOptions": {
 		"target": "ES2020",
 		"module": "CommonJS",
-		"lib": [
-			"ES2020",
-			"DOM"
-		],
+		"lib": ["ES2020", "DOM"],
 		"rootDir": "src",
 		"outDir": "dist",
 		"declaration": true,
@@ -14,7 +11,5 @@
 		"forceConsistentCasingInFileNames": true,
 		"skipLibCheck": true
 	},
-	"include": [
-		"src/**/*.ts"
-	]
+	"include": ["src/**/*.ts"]
 }

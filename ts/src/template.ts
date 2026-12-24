@@ -8,7 +8,7 @@
  * simple navigation keeps pugixml's exact scalar semantics.
  */
 
-import { XmlAttribute, XmlNode } from './xml';
+import { XmlAttribute, XmlNode } from "./xml";
 import {
 	createItemContext,
 	evaluateBoolean,
@@ -20,7 +20,7 @@ import {
 	stringToNumber,
 	XPathContext,
 	XPathItem,
-} from './xpath';
+} from "./xpath";
 
 export type TemplateNode = TemplateObject | TemplateArray | TemplateString;
 
@@ -30,17 +30,17 @@ export interface TemplateMember {
 }
 
 export interface TemplateObject {
-	kind: 'object';
+	kind: "object";
 	members: TemplateMember[];
 }
 
 export interface TemplateArray {
-	kind: 'array';
+	kind: "array";
 	items: TemplateNode[];
 }
 
 export interface TemplateString {
-	kind: 'string';
+	kind: "string";
 	value: string;
 }
 
@@ -53,7 +53,7 @@ const INVALID: EvaluationResult = { valid: false, value: {} };
 
 /** Parse the JSON-serialised template into camaro's compact representation. */
 export function parseTemplate(value: unknown): TemplateNode | null {
-	if (typeof value === 'string') return { kind: 'string', value };
+	if (typeof value === "string") return { kind: "string", value };
 
 	if (Array.isArray(value)) {
 		const items: TemplateNode[] = [];
@@ -62,17 +62,17 @@ export function parseTemplate(value: unknown): TemplateNode | null {
 			if (!parsed) return null;
 			items.push(parsed);
 		}
-		return { kind: 'array', items };
+		return { kind: "array", items };
 	}
 
-	if (value !== null && typeof value === 'object') {
+	if (value !== null && typeof value === "object") {
 		const members: TemplateMember[] = [];
 		for (const key of Object.keys(value as Record<string, unknown>)) {
 			const parsed = parseTemplate((value as Record<string, unknown>)[key]);
 			if (!parsed) return null;
 			members.push({ key, value: parsed });
 		}
-		return { kind: 'object', members };
+		return { kind: "object", members };
 	}
 
 	return null;
@@ -83,7 +83,7 @@ export function evaluateTemplate(template: TemplateNode, context: XPathContext):
 }
 
 function evaluateValue(template: TemplateNode, context: XPathContext): EvaluationResult {
-	if (template.kind === 'object') {
+	if (template.kind === "object") {
 		const output: Record<string, unknown> = {};
 		for (const member of template.members) {
 			const result = evaluateValue(member.value, context);
@@ -93,7 +93,7 @@ function evaluateValue(template: TemplateNode, context: XPathContext): Evaluatio
 		return { valid: true, value: output };
 	}
 
-	if (template.kind === 'array') return evaluateArray(template, context);
+	if (template.kind === "array") return evaluateArray(template, context);
 
 	return { valid: true, value: evaluateScalar(template.value, context) };
 }
@@ -104,7 +104,7 @@ function evaluateArray(template: TemplateArray, context: XPathContext): Evaluati
 
 	const path = template.items[0];
 	const inner = template.items[1];
-	if (path.kind !== 'string') return INVALID;
+	if (path.kind !== "string") return INVALID;
 
 	const nodes = evaluateArrayPath(path.value, context);
 	const output: unknown[] = [];
@@ -112,11 +112,11 @@ function evaluateArray(template: TemplateArray, context: XPathContext): Evaluati
 	for (const item of nodes) {
 		const itemContext = createItemContext(item);
 
-		if (inner.kind === 'object') {
+		if (inner.kind === "object") {
 			const result = evaluateValue(inner, itemContext);
 			if (!result.valid) return INVALID;
 			output.push(result.value);
-		} else if (inner.kind === 'string') {
+		} else if (inner.kind === "string") {
 			output.push(evaluateScalar(inner.value, itemContext));
 		}
 		// An array nested directly inside an array is accepted by the parser but
@@ -143,12 +143,19 @@ export function isSimpleNavPath(path: string): boolean {
 	if (path.length === 0) return false;
 
 	for (const char of path) {
-		if (isAsciiAlphaNumeric(char) || char === '/' || char === '@' || char === '_' || char === '-') continue;
+		if (
+			isAsciiAlphaNumeric(char) ||
+			char === "/" ||
+			char === "@" ||
+			char === "_" ||
+			char === "-"
+		)
+			continue;
 		return false;
 	}
 
 	for (let index = 1; index < path.length; index++) {
-		if (path[index - 1] === '/' && path[index] === '/') return false;
+		if (path[index - 1] === "/" && path[index] === "/") return false;
 	}
 
 	return true;
@@ -157,13 +164,13 @@ export function isSimpleNavPath(path: string): boolean {
 export function parseNavPath(path: string): NavPath | null {
 	const segments: string[] = [];
 	let attribute: string | null = null;
-	let start = path.startsWith('/') ? 1 : 0;
+	let start = path.startsWith("/") ? 1 : 0;
 
 	while (start < path.length) {
-		let end = path.indexOf('/', start);
+		let end = path.indexOf("/", start);
 		if (end === -1) end = path.length;
 
-		if (path[start] === '@') {
+		if (path[start] === "@") {
 			if (end !== path.length) return null;
 			attribute = path.slice(start + 1, end);
 		} else {
@@ -188,16 +195,16 @@ function cachedNavPath(path: string): NavPath | null {
 
 function firstElementChild(node: XmlNode, name: string): XmlNode | null {
 	for (const child of node.children) {
-		if (child.type === 'element' && child.name === name) return child;
+		if (child.type === "element" && child.name === name) return child;
 	}
 	return null;
 }
 
 function firstChildValue(node: XmlNode): string {
 	for (const child of node.children) {
-		if (child.type === 'text' || child.type === 'cdata') return child.value;
+		if (child.type === "text" || child.type === "cdata") return child.value;
 	}
-	return '';
+	return "";
 }
 
 function findAttribute(node: XmlNode, name: string): XmlAttribute | null {
@@ -208,7 +215,7 @@ function findAttribute(node: XmlNode, name: string): XmlAttribute | null {
 }
 
 function followNavPath(item: XPathItem, path: NavPath): XmlNode | null {
-	let node: XmlNode | null = item.kind === 'attribute' ? item.attribute.owner : item.node;
+	let node: XmlNode | null = item.kind === "attribute" ? item.attribute.owner : item.node;
 	for (const segment of path.segments) {
 		if (!node) return null;
 		node = firstElementChild(node, segment);
@@ -218,12 +225,12 @@ function followNavPath(item: XPathItem, path: NavPath): XmlNode | null {
 
 function simpleStringValue(path: NavPath, item: XPathItem): string {
 	const target = followNavPath(item, path);
-	if (!target) return '';
+	if (!target) return "";
 
 	if (path.attribute !== null) {
-		if (target.type !== 'element') return '';
+		if (target.type !== "element") return "";
 		const attribute = findAttribute(target, path.attribute);
-		return attribute ? attribute.value : '';
+		return attribute ? attribute.value : "";
 	}
 
 	return firstChildValue(target);
@@ -244,7 +251,7 @@ function simpleNumberValue(path: NavPath, item: XPathItem): number {
 	if (!target) return Number.NaN;
 
 	if (path.attribute !== null) {
-		if (target.type !== 'element') return Number.NaN;
+		if (target.type !== "element") return Number.NaN;
 		const attribute = findAttribute(target, path.attribute);
 		return attribute ? asDouble(attribute.value) : Number.NaN;
 	}
@@ -268,7 +275,7 @@ function expression(path: string): Expression | null {
 }
 
 function contextNodeOf(item: XPathItem): XmlNode {
-	return item.kind === 'attribute' ? item.attribute.owner : item.node;
+	return item.kind === "attribute" ? item.attribute.owner : item.node;
 }
 
 function visitSimplePath(node: XmlNode, segments: string[]): XPathItem[] {
@@ -278,13 +285,13 @@ function visitSimplePath(node: XmlNode, segments: string[]): XPathItem[] {
 		const next: XmlNode[] = [];
 		for (const parent of current) {
 			for (const child of parent.children) {
-				if (child.type === 'element' && child.name === segment) next.push(child);
+				if (child.type === "element" && child.name === segment) next.push(child);
 			}
 		}
 		current = next;
 	}
 
-	return current.map((element) => ({ kind: 'node', node: element, order: element.order }));
+	return current.map((element) => ({ kind: "node", node: element, order: element.order }));
 }
 
 function visitDescendants(root: XmlNode, name: string): XPathItem[] {
@@ -293,14 +300,14 @@ function visitDescendants(root: XmlNode, name: string): XPathItem[] {
 
 	while (stack.length > 0) {
 		const node = stack.pop() as XmlNode;
-		if (node.type === 'element' && node.name === name) {
-			result.push({ kind: 'node', node, order: node.order });
+		if (node.type === "element" && node.name === name) {
+			result.push({ kind: "node", node, order: node.order });
 		}
 
 		const children = node.children;
 		for (let index = children.length - 1; index >= 0; index--) {
 			const child = children[index];
-			if (child.type === 'element') stack.push(child);
+			if (child.type === "element") stack.push(child);
 		}
 	}
 
@@ -316,7 +323,7 @@ function evaluateArrayPath(path: string, context: XPathContext): XPathItem[] {
 		return visitSimplePath(contextNodeOf(context.item), nav.segments);
 	}
 
-	if (path.length >= 3 && path.startsWith('//') && path.indexOf('/', 2) === -1) {
+	if (path.length >= 3 && path.startsWith("//") && path.indexOf("/", 2) === -1) {
 		const name = path.slice(2);
 		if (/^[A-Za-z0-9_@-]+$/.test(name)) {
 			return visitDescendants(contextNodeOf(context.item), name);
@@ -328,26 +335,26 @@ function evaluateArrayPath(path: string, context: XPathContext): XPathItem[] {
 	return evaluateNodeSet(parsed, context);
 }
 
-type ScalarReturnType = 'string' | 'number' | 'boolean';
+type ScalarReturnType = "string" | "number" | "boolean";
 
 function returnType(path: string): ScalarReturnType {
 	if (
-		path.startsWith('count(') ||
-		path.startsWith('ceiling(') ||
-		path.startsWith('floor(') ||
-		path.startsWith('round(') ||
-		path.startsWith('sum(')
+		path.startsWith("count(") ||
+		path.startsWith("ceiling(") ||
+		path.startsWith("floor(") ||
+		path.startsWith("round(") ||
+		path.startsWith("sum(")
 	) {
-		return 'number';
+		return "number";
 	}
 
-	if (path.startsWith('number(') && path.length >= 9 && path.endsWith(')')) return 'number';
-	if (path.startsWith('boolean(') && path.length >= 10 && path.endsWith(')')) return 'boolean';
-	return 'string';
+	if (path.startsWith("number(") && path.length >= 9 && path.endsWith(")")) return "number";
+	if (path.startsWith("boolean(") && path.length >= 10 && path.endsWith(")")) return "boolean";
+	return "string";
 }
 
 function evaluateNumberScalar(path: string, context: XPathContext): number {
-	if (path.startsWith('number(') && path.length >= 9 && path.endsWith(')')) {
+	if (path.startsWith("number(") && path.length >= 9 && path.endsWith(")")) {
 		const inner = path.slice(7, -1);
 		const nav = cachedNavPath(inner);
 		if (nav) return simpleNumberValue(nav, context.item);
@@ -358,7 +365,8 @@ function evaluateNumberScalar(path: string, context: XPathContext): number {
 	return evaluateNumber(parsed, context);
 }
 
-const NAME_EQUALS_TEXT = /^[ \t]*([A-Za-z_][\w.-]*)[ \t]*=[ \t]*("[^"]*"|'[^']*'|true|false)[ \t]*$/;
+const NAME_EQUALS_TEXT =
+	/^[ \t]*([A-Za-z_][\w.-]*)[ \t]*=[ \t]*("[^"]*"|'[^']*'|true|false)[ \t]*$/;
 
 /**
  * Match the inside of `boolean(name = "literal")`. Unquoted true and false are
@@ -369,12 +377,16 @@ export function parseNameEqualsText(inner: string): { name: string; text: string
 	const match = NAME_EQUALS_TEXT.exec(inner);
 	if (!match) return null;
 	const right = match[2];
-	return { name: match[1], text: right === 'true' || right === 'false' ? right : right.slice(1, -1) };
+	return {
+		name: match[1],
+		text: right === "true" || right === "false" ? right : right.slice(1, -1),
+	};
 }
 
 function evaluateBooleanScalar(path: string, context: XPathContext): boolean {
 	const bare = parseNameEqualsText(path.slice(8, -1));
-	if (bare && (bare.text === 'true' || bare.text === 'false')) path = `boolean(${bare.name} = "${bare.text}")`;
+	if (bare && (bare.text === "true" || bare.text === "false"))
+		path = `boolean(${bare.name} = "${bare.text}")`;
 
 	const parsed = expression(path);
 	if (!parsed) return false;
@@ -382,21 +394,21 @@ function evaluateBooleanScalar(path: string, context: XPathContext): boolean {
 }
 
 function evaluateStringScalar(path: string, context: XPathContext): string {
-	if (path.length > 0 && path[0] === '#') return path.slice(1);
+	if (path.length > 0 && path[0] === "#") return path.slice(1);
 
 	const nav = cachedNavPath(path);
 	if (nav) return simpleStringValue(nav, context.item);
 
 	const parsed = expression(path);
-	if (!parsed) return '';
+	if (!parsed) return "";
 	return evaluateString(parsed, context);
 }
 
 function evaluateScalar(path: string, context: XPathContext): unknown {
-	if (path.length === 0) return '';
+	if (path.length === 0) return "";
 
 	const type = returnType(path);
-	if (type === 'number') return evaluateNumberScalar(path, context);
-	if (type === 'boolean') return evaluateBooleanScalar(path, context);
+	if (type === "number") return evaluateNumberScalar(path, context);
+	if (type === "boolean") return evaluateBooleanScalar(path, context);
 	return evaluateStringScalar(path, context);
 }

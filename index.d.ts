@@ -1,7 +1,7 @@
 type Mapped<T> = T extends readonly []
 	? []
-	: T extends ''
-		? ''
+	: T extends ""
+		? ""
 		: T extends `boolean(${string}`
 			? boolean
 			: T extends `count(${string}`
@@ -25,7 +25,11 @@ export type Transformed<T extends Record<string, any>> = {
 	[K in keyof T]: Mapped<T[K]>;
 };
 
-type TransformResult<T> = T extends readonly [string, any] ? Mapped<T> : T extends Record<string, any> ? Transformed<T> : never;
+type TransformResult<T> = T extends readonly [string, any]
+	? Mapped<T>
+	: T extends Record<string, any>
+		? Transformed<T>
+		: never;
 
 export type XmlInput = string | Uint8Array | ArrayBuffer | Buffer;
 

@@ -4,8 +4,8 @@ on:
     # `v1.2.3`          -> camaro only
     # `camaro-ts-v1.2.3` -> camaro-ts only
     tags:
-      - 'v*'
-      - 'camaro-ts-v*'
+      - "v*"
+      - "camaro-ts-v*"
   # Allows publishing either package (or both) by hand from the Actions tab.
   workflow_dispatch:
     inputs:
@@ -29,8 +29,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 'lts/*'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: "lts/*"
+          registry-url: "https://registry.npmjs.org"
 
       # ------------------------------------------------------------- camaro
       - name: Install Dependencies

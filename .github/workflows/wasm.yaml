@@ -7,11 +7,11 @@ on:
   push:
     branches: [develop]
     paths: &paths
-      - 'src/**'
-      - 'build.sh'
-      - 'package.json'
-      - 'flake.*'
-      - '.github/workflows/wasm.yaml'
+      - "src/**"
+      - "build.sh"
+      - "package.json"
+      - "flake.*"
+      - ".github/workflows/wasm.yaml"
   pull_request:
     paths: *paths
   workflow_dispatch:

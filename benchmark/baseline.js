@@ -1,46 +1,46 @@
-'use strict';
+"use strict";
 
-const fs = require('fs');
-const path = require('path');
-const { transform, destroy } = require('..');
+const fs = require("fs");
+const path = require("path");
+const { transform, destroy } = require("..");
 
 // CAMARO_BENCH_FIXTURE / CAMARO_BENCH_WARMUP still apply. Sampling is driven by mitata (CAMARO_BENCH_ITERATIONS is unused).
-const fixtureName = process.env.CAMARO_BENCH_FIXTURE || '60kb.xml';
+const fixtureName = process.env.CAMARO_BENCH_FIXTURE || "60kb.xml";
 const warmup = Math.max(0, Number(process.env.CAMARO_BENCH_WARMUP || 3));
 
-const xmlPath = path.join(__dirname, 'fixtures', fixtureName);
-const xml = fs.readFileSync(xmlPath, 'utf8');
+const xmlPath = path.join(__dirname, "fixtures", fixtureName);
+const xml = fs.readFileSync(xmlPath, "utf8");
 
 /** Same shape as benchmark/transform.js — exercises XPath + nested arrays */
 const template = {
-	cache_key: '/HotelListResponse/cacheKey',
+	cache_key: "/HotelListResponse/cacheKey",
 	hotels: [
-		'//HotelSummary',
+		"//HotelSummary",
 		{
-			hotel_id: 'hotelId',
-			name: 'name',
+			hotel_id: "hotelId",
+			name: "name",
 			rooms: [
-				'RoomRateDetailsList/RoomRateDetails',
+				"RoomRateDetailsList/RoomRateDetails",
 				{
 					rates: [
-						'RateInfos/RateInfo',
+						"RateInfos/RateInfo",
 						{
-							currency: 'ChargeableRateInfo/@currencyCode',
+							currency: "ChargeableRateInfo/@currencyCode",
 							non_refundable: 'boolean(nonRefundable = "true")',
-							price: 'number(ChargeableRateInfo/@total)',
+							price: "number(ChargeableRateInfo/@total)",
 						},
 					],
-					room_name: 'roomDescription',
-					room_type_id: 'roomTypeCode',
+					room_name: "roomDescription",
+					room_type_id: "roomTypeCode",
 				},
 			],
 		},
 	],
-	session_id: '/HotelListResponse/customerSessionId',
+	session_id: "/HotelListResponse/customerSessionId",
 };
 
 (async () => {
-	const { run, bench } = await import('mitata');
+	const { run, bench } = await import("mitata");
 
 	for (let i = 0; i < warmup; i++) {
 		await transform(xml, template);

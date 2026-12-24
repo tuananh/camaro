@@ -12,6 +12,8 @@
 #include "template_value.hpp"
 
 static const char kNanSentinel[] = "__camaro_nan__";
+static const char kInfinitySentinel[] = "__camaro_infinity__";
+static const char kNegativeInfinitySentinel[] = "__camaro_neg_infinity__";
 
 class JsonWriter
 {

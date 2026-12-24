@@ -1,17 +1,17 @@
-'use strict';
+"use strict";
 
-const { resolve } = require('path');
-const { parseCamaroJson } = require('./json-parse');
+const { resolve } = require("path");
+const { parseCamaroJson } = require("./json-parse");
 
-const force_main_thread = process.env.CAMARO_FORCE_SINGLE_THREAD === 'true';
+const force_main_thread = process.env.CAMARO_FORCE_SINGLE_THREAD === "true";
 const pool_size = Number(process.env.CAMARO_POOL_SIZE || 0);
-const { sabEnabled, fitsSabXmlPayload } = require('./sab-ipc');
+const { sabEnabled, fitsSabXmlPayload } = require("./sab-ipc");
 const use_sab_ipc = sabEnabled() && !force_main_thread;
 
 let pool = null;
 
 if (force_main_thread) {
-	const worker_fn = require('./worker');
+	const worker_fn = require("./worker");
 	pool = {
 		run(task, opts) {
 			void opts;
@@ -24,9 +24,9 @@ if (force_main_thread) {
 		destroy() {},
 	};
 } else {
-	const { LeanPool } = require('./lean-pool');
-	const worker_fn = require('./worker');
-	const lean_pool = new LeanPool(resolve(__dirname, 'pool-worker.js'), {
+	const { LeanPool } = require("./lean-pool");
+	const worker_fn = require("./worker");
+	const lean_pool = new LeanPool(resolve(__dirname, "pool-worker.js"), {
 		maxThreads: pool_size > 0 ? pool_size : undefined,
 		onRecycleXml: recycleXmlUtf8Buffer,
 		useSab: use_sab_ipc,
@@ -35,12 +35,15 @@ if (force_main_thread) {
 
 	function directTask(task) {
 		if (!task.sab) return task;
-		const is_string = typeof task.xmlString === 'string';
+		const is_string = typeof task.xmlString === "string";
 		return {
 			...task,
 			sab: false,
 			recycleXml: is_string,
-			args: [is_string ? utf8BytesFromJsString(task.xmlString) : task.args[0], ...task.args.slice(1)],
+			args: [
+				is_string ? utf8BytesFromJsString(task.xmlString) : task.args[0],
+				...task.args.slice(1),
+			],
 		};
 	}
 
@@ -68,7 +71,7 @@ if (force_main_thread) {
 }
 
 /** Wasm Embind Utf-16 string → std::string is slower than Utf-8 bytes + malloc; reuse the Utf-8 path. */
-const text_encoder_utf8 = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+const text_encoder_utf8 = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
 /** Spare XML buffer. Owned by at most one task at a time: taken on encode, given back once that task is done with it. */
 let xml_utf8_scratch = null;
 
@@ -85,7 +88,7 @@ function recycleXmlUtf8Buffer(buf) {
 
 function utf8BytesFromJsString(xml) {
 	if (!text_encoder_utf8) {
-		return Buffer.from(xml, 'utf8');
+		return Buffer.from(xml, "utf8");
 	}
 	const worst_case = xml.length * 3;
 	let target = xml_utf8_scratch;
@@ -102,7 +105,7 @@ function utf8BytesFromJsString(xml) {
  * @returns {{ xmlWire: Uint8Array|Buffer|ArrayBuffer, poolOpts?: { transferList: ArrayBuffer[] } }}
  */
 function xmlPayloadForWorkerThread(xml) {
-	if (typeof xml === 'string') {
+	if (typeof xml === "string") {
 		if (use_sab_ipc && fitsSabXmlPayload(xml)) {
 			return { sab: true };
 		}
@@ -128,9 +131,9 @@ function buildPoolTask(fn, xml, payload, extra_args = []) {
 		args: [payload.sab ? null : payload.xmlWire, ...extra_args],
 		sab: payload.sab,
 		// Strings are encoded into a buffer we own; user-supplied binaries must never be recycled.
-		recycleXml: typeof xml === 'string' && !payload.sab,
+		recycleXml: typeof xml === "string" && !payload.sab,
 	};
-	if (payload.sab && typeof xml === 'string') {
+	if (payload.sab && typeof xml === "string") {
 		task.xmlString = xml;
 	} else if (payload.sab && payload.xmlWire != null) {
 		task.args[0] = payload.xmlWire;
@@ -143,11 +146,11 @@ function dispatchPool(task_body, pool_opts) {
 }
 
 function isNonEmptyString(str) {
-	return typeof str === 'string' && str.length > 0;
+	return typeof str === "string" && str.length > 0;
 }
 
 function utf8PayloadByteLength(xml) {
-	if (typeof Buffer !== 'undefined' && Buffer.isBuffer(xml)) return xml.length;
+	if (typeof Buffer !== "undefined" && Buffer.isBuffer(xml)) return xml.length;
 	if (xml instanceof ArrayBuffer) return xml.byteLength;
 	if (ArrayBuffer.isView(xml)) return xml.byteLength;
 	return 0;
@@ -159,14 +162,18 @@ function isNonEmptyUtf8Payload(xml) {
 
 /** Reject invalid xml types before crossing to the WASM worker */
 function validateXml(xml) {
-	if (typeof xml === 'string') {
+	if (typeof xml === "string") {
 		if (!isNonEmptyString(xml)) {
-			throw new TypeError('1st argument (xml) must be a non-empty string, Buffer, Uint8Array, or ArrayBuffer');
+			throw new TypeError(
+				"1st argument (xml) must be a non-empty string, Buffer, Uint8Array, or ArrayBuffer",
+			);
 		}
 		return;
 	}
 	if (!isNonEmptyUtf8Payload(xml)) {
-		throw new TypeError('1st argument (xml) must be a non-empty string, Buffer, Uint8Array, or ArrayBuffer');
+		throw new TypeError(
+			"1st argument (xml) must be a non-empty string, Buffer, Uint8Array, or ArrayBuffer",
+		);
 	}
 }
 
@@ -183,12 +190,15 @@ function isEmptyObject(obj) {
 function transform(xml, template) {
 	validateXml(xml);
 
-	if (!template || typeof template !== 'object' || isEmptyObject(template)) {
-		throw new TypeError('2nd argument (template) must be an object');
+	if (!template || typeof template !== "object" || isEmptyObject(template)) {
+		throw new TypeError("2nd argument (template) must be an object");
 	}
 
 	const payload = xmlPayloadForWorkerThread(xml);
-	return dispatchPool(buildPoolTask('transform', xml, payload, [JSON.stringify(template)]), payload.poolOpts);
+	return dispatchPool(
+		buildPoolTask("transform", xml, payload, [JSON.stringify(template)]),
+		payload.poolOpts,
+	);
 }
 
 /**
@@ -200,7 +210,7 @@ function toJson(xml) {
 	validateXml(xml);
 
 	const payload = xmlPayloadForWorkerThread(xml);
-	return dispatchPool(buildPoolTask('toJson', xml, payload), payload.poolOpts);
+	return dispatchPool(buildPoolTask("toJson", xml, payload), payload.poolOpts);
 }
 
 /**
@@ -214,14 +224,14 @@ function prettyPrint(xml, opts = { indentSize: 2 }) {
 	validateXml(xml);
 
 	const payload = xmlPayloadForWorkerThread(xml);
-	return dispatchPool(buildPoolTask('prettyPrint', xml, payload, [opts]), payload.poolOpts);
+	return dispatchPool(buildPoolTask("prettyPrint", xml, payload, [opts]), payload.poolOpts);
 }
 
 /**
  * destroy the worker pool
  */
 function destroy() {
-	if (pool && typeof pool.destroy === 'function') {
+	if (pool && typeof pool.destroy === "function") {
 		return pool.destroy();
 	}
 }

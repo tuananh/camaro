@@ -5,17 +5,17 @@
  * prettyPrint() and destroy().
  */
 
-import { parseXml, prettyPrintValue, toJsonValue } from './xml';
-import { createDocumentContext } from './xpath';
-import { evaluateTemplate, parseTemplate } from './template';
-import { compileStreamPlan, StreamPlan, streamTransform } from './stream';
+import { parseXml, prettyPrintValue, toJsonValue } from "./xml";
+import { createDocumentContext } from "./xpath";
+import { evaluateTemplate, parseTemplate } from "./template";
+import { compileStreamPlan, StreamPlan, streamTransform } from "./stream";
 
 export type XmlInput = string | Uint8Array | ArrayBuffer;
 
 type Mapped<T> = T extends readonly []
 	? []
-	: T extends ''
-		? ''
+	: T extends ""
+		? ""
 		: T extends `boolean(${string}`
 			? boolean
 			: T extends `count(${string}`
@@ -47,10 +47,10 @@ type TransformResult<T> = T extends readonly [string, any]
 		: never;
 
 const INVALID_XML_MESSAGE =
-	'1st argument (xml) must be a non-empty string, Buffer, Uint8Array, or ArrayBuffer';
+	"1st argument (xml) must be a non-empty string, Buffer, Uint8Array, or ArrayBuffer";
 
 function validateXml(xml: unknown): asserts xml is XmlInput {
-	if (typeof xml === 'string') {
+	if (typeof xml === "string") {
 		if (xml.length === 0) throw new TypeError(INVALID_XML_MESSAGE);
 		return;
 	}
@@ -73,23 +73,27 @@ function isEmptyObject(value: object): boolean {
 }
 
 function validateTemplate(template: unknown): asserts template is object {
-	if (!template || typeof template !== 'object' || isEmptyObject(template)) {
-		throw new TypeError('2nd argument (template) must be an object');
+	if (!template || typeof template !== "object" || isEmptyObject(template)) {
+		throw new TypeError("2nd argument (template) must be an object");
 	}
 }
 
 function xmlText(xml: XmlInput): string {
-	if (typeof xml === 'string') return xml;
-	if (xml instanceof ArrayBuffer) return new TextDecoder('utf-8').decode(new Uint8Array(xml));
+	if (typeof xml === "string") return xml;
+	if (xml instanceof ArrayBuffer) return new TextDecoder("utf-8").decode(new Uint8Array(xml));
 	const view = xml as Uint8Array;
-	return new TextDecoder('utf-8').decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+	return new TextDecoder("utf-8").decode(
+		new Uint8Array(view.buffer, view.byteOffset, view.byteLength),
+	);
 }
 
 const templateCache = new Map<string, ReturnType<typeof parseTemplate>>();
 const streamPlanCache = new WeakMap<object, StreamPlan | null>();
 
 /** Keyed by the parsed template: the caller may change its own template object between calls. */
-function compileOrCache(parsedTemplate: NonNullable<ReturnType<typeof parseTemplate>>): StreamPlan | null {
+function compileOrCache(
+	parsedTemplate: NonNullable<ReturnType<typeof parseTemplate>>,
+): StreamPlan | null {
 	let plan = streamPlanCache.get(parsedTemplate);
 	if (plan !== undefined) return plan;
 
@@ -149,14 +153,20 @@ export async function toJson(xml: XmlInput): Promise<any> {
 /**
  * Pretty print an XML string.
  */
-export async function prettyPrint(xml: XmlInput, opts: { indentSize: number } = { indentSize: 2 }): Promise<string> {
+export async function prettyPrint(
+	xml: XmlInput,
+	opts: { indentSize: number } = { indentSize: 2 },
+): Promise<string> {
 	validateXml(xml);
 
 	const document = parseXml(xmlText(xml));
-	if (!document) return '';
+	if (!document) return "";
 
-	const indentSize = opts && typeof opts.indentSize === 'number' && Number.isFinite(opts.indentSize) ? opts.indentSize : 2;
-	if (indentSize < 0) return '';
+	const indentSize =
+		opts && typeof opts.indentSize === "number" && Number.isFinite(opts.indentSize)
+			? opts.indentSize
+			: 2;
+	if (indentSize < 0) return "";
 	return prettyPrintValue(document, Math.trunc(indentSize));
 }
 
@@ -168,4 +178,4 @@ export async function destroy(): Promise<void> {
 	// no-op
 }
 
-export type { XmlDocument } from './xml';
+export type { XmlDocument } from "./xml";

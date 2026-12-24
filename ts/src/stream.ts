@@ -9,25 +9,30 @@
  * back to the DOM-based evaluator.
  */
 
+import { decodeEntities, ParseState, readName, skipDeclaration, XML_WHITESPACE } from "./xml";
 import {
-	decodeEntities,
-	ParseState,
-	readName,
-	skipDeclaration,
-	XML_WHITESPACE,
-} from './xml';
-import { asDouble, isSimpleNavPath, parseNameEqualsText, parseNavPath, TemplateNode } from './template';
+	asDouble,
+	isSimpleNavPath,
+	parseNameEqualsText,
+	parseNavPath,
+	TemplateNode,
+} from "./template";
 
-export type StreamPath = { kind: 'nav'; segments: string[] } | { kind: 'descendant'; name: string };
+export type StreamPath = { kind: "nav"; segments: string[] } | { kind: "descendant"; name: string };
 
 export type StreamScalar =
-	| { kind: 'const'; value: string }
-	| { kind: 'empty' }
-	| { kind: 'path'; valueKind: 'string' | 'number'; segments: string[]; attribute: string | null }
-	| { kind: 'boolean'; left: string; right: string };
+	| { kind: "const"; value: string }
+	| { kind: "empty" }
+	| { kind: "path"; valueKind: "string" | "number"; segments: string[]; attribute: string | null }
+	| { kind: "boolean"; left: string; right: string };
 
-export type StreamObject = { kind: 'object'; members: { key: string; plan: StreamValue }[] };
-export type StreamArray = { kind: 'array'; path: StreamPath | null; item: StreamItem | null; needsAttrs: boolean };
+export type StreamObject = { kind: "object"; members: { key: string; plan: StreamValue }[] };
+export type StreamArray = {
+	kind: "array";
+	path: StreamPath | null;
+	item: StreamItem | null;
+	needsAttrs: boolean;
+};
 export type StreamItem = StreamObject | StreamScalar;
 export type StreamValue = StreamObject | StreamArray | StreamScalar;
 export type StreamPlan = StreamObject | StreamArray;
@@ -43,7 +48,7 @@ interface PendingCapture {
 	slot: Slot;
 	segments: string[];
 	attribute: string | null;
-	valueKind: 'string' | 'number' | 'boolean';
+	valueKind: "string" | "number" | "boolean";
 	booleanRight?: string;
 	targetSeen: boolean;
 	textCaptured: boolean;
@@ -80,7 +85,7 @@ interface ArrayFrame {
 }
 
 function writeSlot(slot: Slot, value: any): void {
-	if ('key' in slot) slot.output[slot.key] = value;
+	if ("key" in slot) slot.output[slot.key] = value;
 	else slot.array[slot.index] = value;
 }
 
@@ -103,25 +108,26 @@ function skipSpaces(source: string, position: number, length: number): number {
 }
 
 function planNeedsAttrs(plan: StreamValue | StreamItem): boolean {
-	if (plan.kind === 'object') return plan.members.some((member) => planNeedsAttrs(member.plan));
-	if (plan.kind === 'array') return false;
-	return plan.kind === 'path' && plan.segments.length === 0 && plan.attribute !== null;
+	if (plan.kind === "object") return plan.members.some((member) => planNeedsAttrs(member.plan));
+	if (plan.kind === "array") return false;
+	return plan.kind === "path" && plan.segments.length === 0 && plan.attribute !== null;
 }
 
 function makeArray(path: StreamPath | null, item: StreamItem | null): StreamArray {
-	return { kind: 'array', path, item, needsAttrs: item ? planNeedsAttrs(item) : false };
+	return { kind: "array", path, item, needsAttrs: item ? planNeedsAttrs(item) : false };
 }
 
 /** Maximum relative depth used by any non-descendant path (scalar or array). */
 function collectMaxRel(plan: StreamValue | StreamItem, max: number): number {
-	if (plan.kind === 'object') {
+	if (plan.kind === "object") {
 		for (const member of plan.members) max = collectMaxRel(member.plan, max);
-	} else if (plan.kind === 'array') {
-		if (plan.path !== null && plan.path.kind === 'nav') max = Math.max(max, plan.path.segments.length);
+	} else if (plan.kind === "array") {
+		if (plan.path !== null && plan.path.kind === "nav")
+			max = Math.max(max, plan.path.segments.length);
 		if (plan.item !== null) max = collectMaxRel(plan.item, max);
-	} else if (plan.kind === 'path') {
+	} else if (plan.kind === "path") {
 		if (plan.segments.length > 0) max = Math.max(max, plan.segments.length);
-	} else if (plan.kind === 'boolean') {
+	} else if (plan.kind === "boolean") {
 		max = Math.max(max, 1);
 	}
 	return max;
@@ -157,17 +163,18 @@ function nameBitsHave(bits: Uint8Array, h: number): boolean {
 }
 
 function collectNameBits(plan: StreamValue | StreamItem, bits: Uint8Array): void {
-	if (plan.kind === 'object') {
+	if (plan.kind === "object") {
 		for (const member of plan.members) collectNameBits(member.plan, bits);
-	} else if (plan.kind === 'array') {
+	} else if (plan.kind === "array") {
 		if (plan.path !== null) {
-			if (plan.path.kind === 'descendant') addNameBit(bits, plan.path.name);
-			else if (plan.path.segments.length > 0) addNameBit(bits, plan.path.segments[plan.path.segments.length - 1]);
+			if (plan.path.kind === "descendant") addNameBit(bits, plan.path.name);
+			else if (plan.path.segments.length > 0)
+				addNameBit(bits, plan.path.segments[plan.path.segments.length - 1]);
 		}
 		if (plan.item !== null) collectNameBits(plan.item, bits);
-	} else if (plan.kind === 'path') {
+	} else if (plan.kind === "path") {
 		if (plan.segments.length > 0) addNameBit(bits, plan.segments[plan.segments.length - 1]);
-	} else if (plan.kind === 'boolean') {
+	} else if (plan.kind === "boolean") {
 		addNameBit(bits, plan.left);
 	}
 }
@@ -187,22 +194,22 @@ function getNameBits(plan: StreamValue | StreamItem): Uint8Array {
 /* -------------------------------------------------------------------------- */
 
 export function compileStreamPlan(template: TemplateNode): StreamPlan | null {
-	if (template.kind === 'object') {
+	if (template.kind === "object") {
 		const members: { key: string; plan: StreamValue }[] = [];
 		for (const member of template.members) {
 			const plan = compileStreamValue(member.value, true);
 			if (!plan) return null;
 			members.push({ key: member.key, plan });
 		}
-		return { kind: 'object', members };
+		return { kind: "object", members };
 	}
 
-	if (template.kind === 'array') {
+	if (template.kind === "array") {
 		if (template.items.length === 0) return makeArray(null, null);
 		if (template.items.length !== 2) return null;
 		const pathNode = template.items[0];
 		const inner = template.items[1];
-		if (pathNode.kind !== 'string') return null;
+		if (pathNode.kind !== "string") return null;
 		const path = compileArrayPath(pathNode.value, true);
 		if (!path) return null;
 		const item = compileStreamItem(inner);
@@ -213,23 +220,26 @@ export function compileStreamPlan(template: TemplateNode): StreamPlan | null {
 	return null;
 }
 
-function compileStreamValue(template: TemplateNode, contextIsDocument: boolean): StreamValue | null {
-	if (template.kind === 'object') {
+function compileStreamValue(
+	template: TemplateNode,
+	contextIsDocument: boolean,
+): StreamValue | null {
+	if (template.kind === "object") {
 		const members: { key: string; plan: StreamValue }[] = [];
 		for (const member of template.members) {
 			const plan = compileStreamValue(member.value, contextIsDocument);
 			if (!plan) return null;
 			members.push({ key: member.key, plan });
 		}
-		return { kind: 'object', members };
+		return { kind: "object", members };
 	}
 
-	if (template.kind === 'array') {
+	if (template.kind === "array") {
 		if (template.items.length === 0) return makeArray(null, null);
 		if (template.items.length !== 2) return null;
 		const pathNode = template.items[0];
 		const inner = template.items[1];
-		if (pathNode.kind !== 'string') return null;
+		if (pathNode.kind !== "string") return null;
 		const path = compileArrayPath(pathNode.value, contextIsDocument);
 		if (!path) return null;
 		const item = compileStreamItem(inner);
@@ -237,21 +247,21 @@ function compileStreamValue(template: TemplateNode, contextIsDocument: boolean):
 		return makeArray(path, item);
 	}
 
-	if (template.kind === 'string') return compileStreamScalar(template.value);
+	if (template.kind === "string") return compileStreamScalar(template.value);
 	return null;
 }
 
 function compileStreamItem(template: TemplateNode): StreamItem | null {
-	if (template.kind === 'object') {
+	if (template.kind === "object") {
 		const members: { key: string; plan: StreamValue }[] = [];
 		for (const member of template.members) {
 			const plan = compileStreamValue(member.value, false);
 			if (!plan) return null;
 			members.push({ key: member.key, plan });
 		}
-		return { kind: 'object', members };
+		return { kind: "object", members };
 	}
-	if (template.kind === 'string') return compileStreamScalar(template.value);
+	if (template.kind === "string") return compileStreamScalar(template.value);
 	return null;
 }
 
@@ -259,18 +269,18 @@ function compileArrayPath(value: string, contextIsDocument: boolean): StreamPath
 	if (isSimpleNavPath(value)) {
 		const nav = parseNavPath(value);
 		if (nav && nav.attribute === null && nav.segments.length > 0) {
-			return { kind: 'nav', segments: nav.segments };
+			return { kind: "nav", segments: nav.segments };
 		}
 		return null;
 	}
 
-	if (value.length >= 3 && value.startsWith('//') && value.indexOf('/', 2) === -1) {
+	if (value.length >= 3 && value.startsWith("//") && value.indexOf("/", 2) === -1) {
 		const name = value.slice(2);
 		// A `//name` path is streamed only from the document context; nested
 		// uses fall back to the DOM evaluator (which is also the C++ fast path
 		// boundary in practice).
 		if (contextIsDocument && /^[A-Za-z0-9_@-]+$/.test(name)) {
-			return { kind: 'descendant', name };
+			return { kind: "descendant", name };
 		}
 	}
 
@@ -278,31 +288,41 @@ function compileArrayPath(value: string, contextIsDocument: boolean): StreamPath
 }
 
 function compileStreamScalar(value: string): StreamScalar | null {
-	if (value.length === 0) return { kind: 'empty' };
-	if (value[0] === '#') return { kind: 'const', value: value.slice(1) };
+	if (value.length === 0) return { kind: "empty" };
+	if (value[0] === "#") return { kind: "const", value: value.slice(1) };
 
-	if (value.startsWith('number(') && value.length >= 9 && value.endsWith(')')) {
+	if (value.startsWith("number(") && value.length >= 9 && value.endsWith(")")) {
 		const inner = value.slice(7, -1);
 		if (isSimpleNavPath(inner)) {
 			const nav = parseNavPath(inner);
 			if (nav && (nav.segments.length > 0 || nav.attribute !== null)) {
-				return { kind: 'path', valueKind: 'number', segments: nav.segments, attribute: nav.attribute };
+				return {
+					kind: "path",
+					valueKind: "number",
+					segments: nav.segments,
+					attribute: nav.attribute,
+				};
 			}
 		}
 		return null;
 	}
 
-	if (value.startsWith('boolean(') && value.length >= 10 && value.endsWith(')')) {
+	if (value.startsWith("boolean(") && value.length >= 10 && value.endsWith(")")) {
 		// Every other comparison goes through the XPath evaluator.
 		const comparison = parseNameEqualsText(value.slice(8, -1));
-		if (comparison) return { kind: 'boolean', left: comparison.name, right: comparison.text };
+		if (comparison) return { kind: "boolean", left: comparison.name, right: comparison.text };
 		return null;
 	}
 
 	if (isSimpleNavPath(value)) {
 		const nav = parseNavPath(value);
 		if (nav && (nav.segments.length > 0 || nav.attribute !== null)) {
-			return { kind: 'path', valueKind: 'string', segments: nav.segments, attribute: nav.attribute };
+			return {
+				kind: "path",
+				valueKind: "string",
+				segments: nav.segments,
+				attribute: nav.attribute,
+			};
 		}
 	}
 
@@ -336,13 +356,18 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		textCaptureCount++;
 	};
 
-	const pushToBucket = <T,>(buckets: (T[] | undefined)[], key: number, value: T): void => {
+	const pushToBucket = <T>(buckets: (T[] | undefined)[], key: number, value: T): void => {
 		const list = buckets[key];
 		if (list) list.push(value);
 		else buckets[key] = [value];
 	};
 
-	const matchesSegments = (segments: string[], contextDepth: number, depth: number, name: string): boolean => {
+	const matchesSegments = (
+		segments: string[],
+		contextDepth: number,
+		depth: number,
+		name: string,
+	): boolean => {
 		if (segments.length !== depth - contextDepth) return false;
 		if (name !== segments[segments.length - 1]) return false;
 		for (let index = 0; index < segments.length - 1; index++) {
@@ -356,23 +381,33 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		scalar: StreamScalar,
 		contextDepth: number,
 		attributes: Attr[] | null,
-		frame: ObjectFrame
+		frame: ObjectFrame,
 	): void => {
-		if (scalar.kind === 'const') {
+		if (scalar.kind === "const") {
 			writeSlot(slot, scalar.value);
 			return;
 		}
-		if (scalar.kind === 'empty') {
-			writeSlot(slot, '');
+		if (scalar.kind === "empty") {
+			writeSlot(slot, "");
 			return;
 		}
-		if (scalar.kind === 'path') {
+		if (scalar.kind === "path") {
 			if (scalar.segments.length === 0) {
-				const found = scalar.attribute !== null ? findAttr(attributes, scalar.attribute) : null;
-				writeSlot(slot, scalar.valueKind === 'number' ? (found === null ? Number.NaN : asDouble(found)) : found === null ? '' : found);
+				const found =
+					scalar.attribute !== null ? findAttr(attributes, scalar.attribute) : null;
+				writeSlot(
+					slot,
+					scalar.valueKind === "number"
+						? found === null
+							? Number.NaN
+							: asDouble(found)
+						: found === null
+							? ""
+							: found,
+				);
 				return;
 			}
-			writeSlot(slot, scalar.valueKind === 'number' ? Number.NaN : '');
+			writeSlot(slot, scalar.valueKind === "number" ? Number.NaN : "");
 			pushToBucket(frame.capturesByRel, scalar.segments.length, {
 				slot,
 				segments: scalar.segments,
@@ -389,7 +424,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			slot,
 			segments: [scalar.left],
 			attribute: null,
-			valueKind: 'boolean',
+			valueKind: "boolean",
 			booleanRight: scalar.right,
 			targetSeen: false,
 			textCaptured: false,
@@ -401,20 +436,25 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		contextDepth: number,
 		attributes: Attr[] | null,
 		output: Record<string, any>,
-		frame: ObjectFrame
+		frame: ObjectFrame,
 	): void => {
 		for (const member of plan.members) {
 			const value = member.plan;
-			if (value.kind === 'object') {
+			if (value.kind === "object") {
 				const nested: Record<string, any> = {};
 				output[member.key] = nested;
 				expandObject(value, contextDepth, attributes, nested, frame);
-			} else if (value.kind === 'array') {
+			} else if (value.kind === "array") {
 				const arrayOutput: any[] = [];
 				output[member.key] = arrayOutput;
 				if (value.path !== null) {
-					const active: ActiveArray = { path: value.path, item: value.item, output: arrayOutput, needsAttrs: value.needsAttrs };
-					if (value.path.kind === 'descendant') frame.descendantArrays.push(active);
+					const active: ActiveArray = {
+						path: value.path,
+						item: value.item,
+						output: arrayOutput,
+						needsAttrs: value.needsAttrs,
+					};
+					if (value.path.kind === "descendant") frame.descendantArrays.push(active);
 					else pushToBucket(frame.navArraysByRel, value.path.segments.length, active);
 				}
 			} else {
@@ -423,11 +463,15 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		}
 	};
 
-	const createArrayItem = (array: ActiveArray, depth: number, attributes: Attr[] | null): void => {
+	const createArrayItem = (
+		array: ActiveArray,
+		depth: number,
+		attributes: Attr[] | null,
+	): void => {
 		const item = array.item;
 		if (!item) return;
 
-		if (item.kind === 'object') {
+		if (item.kind === "object") {
 			const output: Record<string, any> = {};
 			array.output.push(output);
 			const frame: ObjectFrame = {
@@ -455,7 +499,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 	};
 
 	const assignCaptureText = (capture: PendingCapture, value: string): void => {
-		if (capture.valueKind === 'string') writeSlot(capture.slot, value);
+		if (capture.valueKind === "string") writeSlot(capture.slot, value);
 		else writeSlot(capture.slot, asDouble(value));
 	};
 
@@ -470,20 +514,33 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		}
 	};
 
-	const collectMatches = (depth: number, name: string): { captures: PendingCapture[]; arrays: ActiveArray[]; needAttrs: boolean } => {
+	const collectMatches = (
+		depth: number,
+		name: string,
+	): { captures: PendingCapture[]; arrays: ActiveArray[]; needAttrs: boolean } => {
 		const captures: PendingCapture[] = [];
 		const arrays: ActiveArray[] = [];
 		let needAttrs = false;
 
 		if (rootArray !== null && rootArray.path !== null) {
-			if (rootArray.path.kind === 'descendant') {
+			if (rootArray.path.kind === "descendant") {
 				if (name === rootArray.path.name && depth > rootArray.depth) {
-					arrays.push({ path: rootArray.path, item: rootArray.item, output: rootArray.output, needsAttrs: rootArray.needsAttrs });
+					arrays.push({
+						path: rootArray.path,
+						item: rootArray.item,
+						output: rootArray.output,
+						needsAttrs: rootArray.needsAttrs,
+					});
 					if (rootArray.needsAttrs) needAttrs = true;
 				}
 			} else if (rootArray.path.segments.length === depth - rootArray.depth) {
 				if (matchesSegments(rootArray.path.segments, rootArray.depth, depth, name)) {
-					arrays.push({ path: rootArray.path, item: rootArray.item, output: rootArray.output, needsAttrs: rootArray.needsAttrs });
+					arrays.push({
+						path: rootArray.path,
+						item: rootArray.item,
+						output: rootArray.output,
+						needsAttrs: rootArray.needsAttrs,
+					});
 					if (rootArray.needsAttrs) needAttrs = true;
 				}
 			}
@@ -494,7 +551,10 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		if (objectFrames.length > 0) {
 			const rootFrame = objectFrames[0];
 			for (const array of rootFrame.descendantArrays) {
-				if (name === (array.path as { kind: 'descendant'; name: string }).name && depth > rootFrame.depth) {
+				if (
+					name === (array.path as { kind: "descendant"; name: string }).name &&
+					depth > rootFrame.depth
+				) {
 					arrays.push(array);
 					if (array.needsAttrs) needAttrs = true;
 				}
@@ -523,7 +583,14 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			const navArrays = frame.navArraysByRel[rel];
 			if (navArrays) {
 				for (const array of navArrays) {
-					if (matchesSegments((array.path as { kind: 'nav'; segments: string[] }).segments, frame.depth, depth, name)) {
+					if (
+						matchesSegments(
+							(array.path as { kind: "nav"; segments: string[] }).segments,
+							frame.depth,
+							depth,
+							name,
+						)
+					) {
 						arrays.push(array);
 						if (array.needsAttrs) needAttrs = true;
 					}
@@ -534,10 +601,15 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		return { captures, arrays, needAttrs };
 	};
 
-	const applyMatches = (captures: PendingCapture[], arrays: ActiveArray[], depth: number, attributes: Attr[] | null): void => {
+	const applyMatches = (
+		captures: PendingCapture[],
+		arrays: ActiveArray[],
+		depth: number,
+		attributes: Attr[] | null,
+	): void => {
 		for (const capture of captures) {
-			if (capture.valueKind === 'boolean') {
-				booleanTests.push({ capture, depth, text: '' });
+			if (capture.valueKind === "boolean") {
+				booleanTests.push({ capture, depth, text: "" });
 				continue;
 			}
 			capture.targetSeen = true;
@@ -546,10 +618,16 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 				const found = findAttr(attributes, capture.attribute);
 				writeSlot(
 					capture.slot,
-					capture.valueKind === 'number' ? (found === null ? Number.NaN : asDouble(found)) : found === null ? '' : found
+					capture.valueKind === "number"
+						? found === null
+							? Number.NaN
+							: asDouble(found)
+						: found === null
+							? ""
+							: found,
 				);
 			} else {
-				if (capture.valueKind === 'number') writeSlot(capture.slot, 0);
+				if (capture.valueKind === "number") writeSlot(capture.slot, 0);
 				registerTextCapture(depth, capture);
 			}
 		}
@@ -616,7 +694,10 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			if (valueEnd === -1) return null;
 			const rawValue = src.slice(valueStart, valueEnd);
 			state.position = valueEnd + 1;
-			attributes.push({ name: attributeName, value: rawValue.indexOf('&') === -1 ? rawValue : decodeEntities(rawValue) });
+			attributes.push({
+				name: attributeName,
+				value: rawValue.indexOf("&") === -1 ? rawValue : decodeEntities(rawValue),
+			});
 		}
 
 		return null;
@@ -664,7 +745,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 	};
 
 	// Root frame.
-	if (plan.kind === 'object') {
+	if (plan.kind === "object") {
 		const frame: ObjectFrame = {
 			depth: 0,
 			output: {},
@@ -675,17 +756,26 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		expandObject(plan, 0, null, frame.output, frame);
 		objectFrames.push(frame);
 	} else {
-		rootArray = { depth: 0, output: [], path: plan.path, item: plan.item, needsAttrs: plan.needsAttrs };
+		rootArray = {
+			depth: 0,
+			output: [],
+			path: plan.path,
+			item: plan.item,
+			needsAttrs: plan.needsAttrs,
+		};
 	}
 
 	while (state.position < length) {
 		const position = state.position;
 
 		if (source.charCodeAt(position) !== 0x3c /* < */) {
-			const nextTag = source.indexOf('<', position);
+			const nextTag = source.indexOf("<", position);
 			const end = nextTag === -1 ? length : nextTag;
 
-			if (booleanTests.length > 0 || (textCaptureCount > 0 && textCaptures[elementStack.length])) {
+			if (
+				booleanTests.length > 0 ||
+				(textCaptureCount > 0 && textCaptures[elementStack.length])
+			) {
 				let hasText = false;
 				for (let index = position; index < end; index++) {
 					const code = source.charCodeAt(index);
@@ -696,7 +786,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 				}
 				if (hasText) {
 					const raw = source.slice(position, end);
-					const value = raw.indexOf('&') === -1 ? raw : decodeEntities(raw);
+					const value = raw.indexOf("&") === -1 ? raw : decodeEntities(raw);
 					if (value.length > 0) addText(value);
 				}
 			}
@@ -709,7 +799,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 
 		if (next === 0x3f) {
 			state.position = position + 2;
-			const end = source.indexOf('?>', state.position);
+			const end = source.indexOf("?>", state.position);
 			if (end === -1) return null;
 			state.position = end + 2;
 			continue;
@@ -723,14 +813,17 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			// first (cheap, rejects whitespace/mismatch), then the name range.
 			if (elementStack.length > 0) {
 				const nameLen = current.length;
-				if (source.charCodeAt(closeStart + nameLen) === 0x3e && source.indexOf(current, closeStart) === closeStart) {
+				if (
+					source.charCodeAt(closeStart + nameLen) === 0x3e &&
+					source.indexOf(current, closeStart) === closeStart
+				) {
 					state.position = closeStart + nameLen + 1;
 					closeElement(elementStack.length);
 					continue;
 				}
 			}
 
-			const closeEnd = source.indexOf('>', closeStart);
+			const closeEnd = source.indexOf(">", closeStart);
 			if (closeEnd === -1) return null;
 
 			state.position = closeStart;
@@ -744,17 +837,20 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		}
 
 		if (next === 0x21) {
-			if (source.charCodeAt(position + 2) === 0x2d && source.charCodeAt(position + 3) === 0x2d) {
+			if (
+				source.charCodeAt(position + 2) === 0x2d &&
+				source.charCodeAt(position + 3) === 0x2d
+			) {
 				state.position = position + 4;
-				const end = source.indexOf('-->', state.position);
+				const end = source.indexOf("-->", state.position);
 				if (end === -1) return null;
 				state.position = end + 3;
 				continue;
 			}
 
-			if (source.startsWith('<![CDATA[', position)) {
+			if (source.startsWith("<![CDATA[", position)) {
 				state.position = position + 9;
-				const end = source.indexOf(']]>', state.position);
+				const end = source.indexOf("]]>", state.position);
 				if (end === -1) return null;
 				const value = source.slice(state.position, end);
 				state.position = end + 3;

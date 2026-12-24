@@ -302,9 +302,15 @@ void JsonWriter::writeNumber(double value, bool& has_nan)
 		appendEscaped(kNanSentinel, sizeof(kNanSentinel) - 1);
 	}
 	else if (value > 1.7976931348623157e+308)
-		append("Infinity", 8);
+	{
+		has_nan = true;
+		appendEscaped(kInfinitySentinel, sizeof(kInfinitySentinel) - 1);
+	}
 	else if (value < -1.7976931348623157e+308)
-		append("-Infinity", 9);
+	{
+		has_nan = true;
+		appendEscaped(kNegativeInfinitySentinel, sizeof(kNegativeInfinitySentinel) - 1);
+	}
 	else if (value >= -2147483647.0 && value <= 2147483647.0)
 	{
 		long integer = static_cast<long>(value);

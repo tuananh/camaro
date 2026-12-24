@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /**
  * Run the original repository test suite against this TypeScript package.
@@ -9,12 +9,12 @@
  * never copied and always stays in sync with upstream camaro.
  */
 
-const Module = require('node:module');
-const path = require('node:path');
+const Module = require("node:module");
+const path = require("node:path");
 
 const packageDir = __dirname;
-const rootEntry = path.resolve(packageDir, '..', 'index.js');
-const typescriptEntry = path.join(packageDir, 'dist', 'index.js');
+const rootEntry = path.resolve(packageDir, "..", "index.js");
+const typescriptEntry = path.join(packageDir, "dist", "index.js");
 
 const originalResolveFilename = Module._resolveFilename;
 

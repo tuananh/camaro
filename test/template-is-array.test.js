@@ -1,7 +1,7 @@
-const t = require('tape');
-const { transform } = require('../');
+const t = require("tape");
+const { transform } = require("../");
 
-t.test('camaro should be able to parse an array template', async (t) => {
+t.test("camaro should be able to parse an array template", async (t) => {
 	const xml = `
             <root>
                 <item>1</item>
@@ -10,13 +10,13 @@ t.test('camaro should be able to parse an array template', async (t) => {
             </root>
         `;
 
-	const result = await transform(xml, ['root/item', 'number(.)']);
+	const result = await transform(xml, ["root/item", "number(.)"]);
 	t.deepEqual(result, [1, 2, 3]);
 
 	const result2 = await transform(xml, [
-		'root/item',
+		"root/item",
 		{
-			value: 'number(.)',
+			value: "number(.)",
 		},
 	]);
 	t.deepEqual(result2, [{ value: 1 }, { value: 2 }, { value: 3 }]);

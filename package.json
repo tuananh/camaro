@@ -2,35 +2,22 @@
 	"name": "camaro",
 	"version": "6.7.4",
 	"description": "Transforming XML to JSON using Node.js binding to native pugixml parser library",
+	"keywords": [
+		"json",
+		"n-api",
+		"parser",
+		"pugixml",
+		"transform",
+		"wasm",
+		"webassembly",
+		"xml",
+		"xml2json",
+		"xpath"
+	],
 	"homepage": "https://github.com/tuananh/camaro",
 	"bugs": "https://github.com/tuananh/camaro/issues",
-	"main": "index.js",
-	"typings": "index.d.ts",
-	"engines": {
-		"node": ">= 20.x"
-	},
-	"scripts": {
-		"test": "tape test/*.test.js",
-		"format": "npm run format:cpp && npm run format:js",
-		"format:check": "npm run format:cpp:check && npm run format:js:check",
-		"format:cpp": "clang-format -i src/*.h src/*.hpp src/*.cpp",
-		"format:cpp:check": "clang-format --dry-run --Werror src/*.h src/*.hpp src/*.cpp",
-		"format:js": "prettier --write \"*.js\" \"*.mjs\" \"*.ts\" \"*.json\" \"benchmark/*.js\" \"test/*.js\" \".github/workflows/*.yaml\"",
-		"format:js:check": "prettier --check \"*.js\" \"*.mjs\" \"*.ts\" \"*.json\" \"benchmark/*.js\" \"test/*.js\" \".github/workflows/*.yaml\"",
-		"bench:all": "node benchmark/transform.js",
-		"bench:baseline": "node benchmark/baseline.js",
-		"bench:to-json": "node benchmark/to-json.js",
-		"install-deps": "napa",
-		"build": "./build.sh",
-		"gen-esm": "gen-esm-wrapper . ./index.mjs"
-	},
-	"exports": {
-		".": {
-			"require": "./index.js",
-			"import": "./index.mjs",
-			"types": "./index.d.ts"
-		}
-	},
+	"license": "MIT",
+	"author": "Tuan Anh Tran <me@tuananh.org> (https://tuananh.org)",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/tuananh/camaro.git"
@@ -47,36 +34,45 @@
 		"dist/camaro.js",
 		"dist/camaro.wasm"
 	],
-	"keywords": [
-		"xpath",
-		"json",
-		"transform",
-		"pugixml",
-		"xml",
-		"parser",
-		"n-api",
-		"xml2json",
-		"webassembly",
-		"wasm"
-	],
-	"author": "Tuan Anh Tran <me@tuananh.org> (https://tuananh.org)",
-	"license": "MIT",
-	"napa": {
-		"pugixml": "tuananh/pugixml#1c10f14841544433cde7c8d424a9feaa2cb511a5"
+	"main": "index.js",
+	"typings": "index.d.ts",
+	"exports": {
+		".": {
+			"require": "./index.js",
+			"import": "./index.mjs",
+			"types": "./index.d.ts"
+		}
 	},
-	"napa-config": {
-		"cache": false
+	"scripts": {
+		"test": "tape test/*.test.js",
+		"format": "clang-format -i src/*.h src/*.hpp src/*.cpp && oxfmt --write \"*.js\" \"*.mjs\" \"*.ts\" \"*.json\" \"fuzz\" \"benchmark/*.js\" \"test/*.js\" \"ts/src\" \".github/workflows/*.yaml\" \"!dist/**\" \"!ts/dist/**\" \"!**/package-lock.json\"",
+		"format:check": "clang-format --dry-run --Werror src/*.h src/*.hpp src/*.cpp && oxfmt --check \"*.js\" \"*.mjs\" \"*.ts\" \"*.json\" \"fuzz\" \"benchmark/*.js\" \"test/*.js\" \"ts/src\" \".github/workflows/*.yaml\" \"!dist/**\" \"!ts/dist/**\" \"!**/package-lock.json\"",
+		"bench:all": "node benchmark/transform.js",
+		"bench:baseline": "node benchmark/baseline.js",
+		"bench:to-json": "node benchmark/to-json.js",
+		"fuzz": "node fuzz/index.js",
+		"install-deps": "napa",
+		"build": "./build.sh",
+		"gen-esm": "gen-esm-wrapper . ./index.mjs"
 	},
 	"devDependencies": {
 		"fast-xml-parser": "^5.2.5",
 		"gen-esm-wrapper": "^1.1.3",
 		"mitata": "^1.0.34",
 		"napa": "^3.0.0",
-		"prettier": "^3.9.6",
+		"oxfmt": "^0.84.0",
 		"tape": "^5.4.0",
 		"txml": "^6.0.0",
 		"xml-js": "^1.6.11",
 		"xml2js": "^0.6.0"
 	},
-	"dependencies": {}
+	"engines": {
+		"node": ">= 20.x"
+	},
+	"napa": {
+		"pugixml": "tuananh/pugixml#568f835c82701b7aff3569a10b4b48bf16160144"
+	},
+	"napa-config": {
+		"cache": false
+	}
 }
