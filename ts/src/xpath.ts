@@ -1114,25 +1114,30 @@ function itemLocalName(item: XPathItem | null): string {
 	return colon === -1 ? name : name.slice(colon + 1);
 }
 
+/** Split a string into Unicode characters; plain strings can be indexed directly unless they have surrogate pairs. */
+function toCharacters(value: string): string | string[] {
+	return /[\ud800-\udfff]/.test(value) ? Array.from(value) : value;
+}
+
 function xpathSubstring(value: string, start: number, length?: number): string {
-	// pugixml is built in narrow-char mode, so XPath string positions are
-	// UTF-8 byte offsets rather than UTF-16 code-unit offsets.
-	const bytes = encoder.encode(value);
-	const roundedStart = Math.floor(start + 0.5);
-	if (Number.isNaN(roundedStart)) return '';
+	const first = Math.floor(start + 0.5);
+	const last = length === undefined ? Infinity : first + Math.floor(length + 0.5);
+	if (Number.isNaN(first) || Number.isNaN(last) || last <= 1) return '';
 
-	if (length === undefined) {
-		const first = Math.floor(roundedStart + 0.5);
-		return decoder.decode(bytes.subarray(Math.max(first - 1, 0)));
+	const part = toCharacters(value).slice(Math.max(first - 1, 0), last - 1);
+	return typeof part === 'string' ? part : part.join('');
+}
+
+function xpathTranslate(value: string, from: string, to: string): string {
+	const source = Array.from(from);
+	const target = Array.from(to);
+	let result = '';
+	for (const char of value) {
+		const index = source.indexOf(char);
+		if (index === -1) result += char;
+		else if (index < target.length) result += target[index];
 	}
-
-	const roundedLength = Math.floor(length + 0.5);
-	if (Number.isNaN(roundedLength) || roundedLength <= 0) return '';
-
-	const first = Math.floor(roundedStart + 0.5);
-	const from = Math.max(first - 1, 0);
-	const to = Math.max(first - 1 + roundedLength, 0);
-	return decoder.decode(bytes.subarray(from, to));
+	return result;
 }
 
 function evalFunction(
@@ -1196,23 +1201,13 @@ function evalFunction(
 		case 'substring':
 			return xpathSubstring(argString(0), argNumber(1), args.length > 2 ? argNumber(2) : undefined);
 		case 'string-length':
-			return encoder.encode(args.length === 0 ? itemStringValue(context.item) : argString(0)).length;
+			return toCharacters(args.length === 0 ? itemStringValue(context.item) : argString(0)).length;
 		case 'normalize-space': {
 			const value = args.length === 0 ? itemStringValue(context.item) : argString(0);
 			return value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '').replace(/[ \t\r\n]+/g, ' ');
 		}
-		case 'translate': {
-			const value = argString(0);
-			const from = argString(1);
-			const to = argString(2);
-			let result = '';
-			for (const char of value) {
-				const index = from.indexOf(char);
-				if (index === -1) result += char;
-				else if (index < to.length) result += to[index];
-			}
-			return result;
-		}
+		case 'translate':
+			return xpathTranslate(argString(0), argString(1), argString(2));
 		case 'name':
 			return itemName(args.length === 0 ? context.item : firstNode(argNodes(0)));
 		case 'local-name':
@@ -1242,9 +1237,9 @@ function evalFunction(
 			return serializeNode(node);
 		}
 		case 'upper-case':
-			return mapAsciiBytes(argString(0), (byte) => (byte >= 0x61 && byte <= 0x7a ? byte - 32 : byte));
+			return mapCase(argString(0), true);
 		case 'lower-case':
-			return mapAsciiBytes(argString(0), (byte) => (byte >= 0x41 && byte <= 0x5a ? byte + 32 : byte));
+			return mapCase(argString(0), false);
 		case 'title-case':
 			return titleCase(argString(0));
 		case 'camel-case':
@@ -1257,80 +1252,68 @@ function evalFunction(
 }
 
 /* -------------------------------------------------------------------------- */
-/* camaro's custom string functions (byte-oriented, like pugixml's C code)    */
+/* camaro's custom string functions                                           */
 /* -------------------------------------------------------------------------- */
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const ASCII_ONLY = /^[\x00-\x7f]*$/;
 
-function mapAsciiBytes(value: string, transform: (byte: number) => number): string {
-	const bytes = encoder.encode(value);
-	for (let i = 0; i < bytes.length; i++) bytes[i] = transform(bytes[i]);
-	return decoder.decode(bytes);
+/**
+ * Change the case of one character. Like in the native core, only one-to-one
+ * mappings are used, so characters such as U+00DF are left as is.
+ */
+function mapCharacter(char: string, upper: boolean): string {
+	const mapped = upper ? char.toUpperCase() : char.toLowerCase();
+	return String.fromCodePoint(mapped.codePointAt(0)!) === mapped ? mapped : char;
 }
 
-function isAsciiAlpha(byte: number): boolean {
-	return (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
+function mapCase(value: string, upper: boolean): string {
+	if (ASCII_ONLY.test(value)) return upper ? value.toUpperCase() : value.toLowerCase();
+
+	// Characters are mapped one by one because the result must not depend on
+	// the surrounding text, as it does for the final sigma in toLowerCase().
+	let result = '';
+	for (const char of value) result += mapCharacter(char, upper);
+	return result;
 }
 
-function asciiLower(byte: number): number {
-	return byte >= 0x41 && byte <= 0x5a ? byte + 32 : byte;
+/** All non-ASCII characters are treated as letters, similarly to XML names. */
+function isLetter(char: string): boolean {
+	return (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || char > '\x7f';
 }
 
-function asciiUpper(byte: number): number {
-	return byte >= 0x61 && byte <= 0x7a ? byte - 32 : byte;
-}
-
-const TITLE_SYMBOLS = new Set(
-	[33, 64, 35, 36, 37, 94, 38, 42, 47, 92, 60, 62, 44, 59, 123, 125, 124, 91, 93, 45, 95, 43, 61, 40, 41, 32].map(
-		(byte) => byte,
-	),
-);
+const TITLE_SEPARATORS = new Set('!@#$%^&*/\\<>,;{}|[]-_+=() ');
 
 function titleCase(value: string): string {
-	const bytes = encoder.encode(value);
-	const output = new Uint8Array(bytes.length);
-	let write = 0;
-	let last = 0x20;
-
-	for (const byte of bytes) {
-		if (isAsciiAlpha(byte) && TITLE_SYMBOLS.has(last)) output[write++] = asciiUpper(byte);
-		else output[write++] = asciiLower(byte);
-		last = byte;
+	let result = '';
+	let start = true;
+	for (const char of value) {
+		result += mapCharacter(char, start);
+		start = TITLE_SEPARATORS.has(char);
 	}
-
-	return decoder.decode(output.subarray(0, write));
+	return result;
 }
 
 function camelCase(value: string): string {
-	const bytes = encoder.encode(value);
-	const output = new Uint8Array(bytes.length);
-	let write = 0;
-	let shouldUpper = false;
-
-	for (const byte of bytes) {
-		if (isAsciiAlpha(byte)) {
-			output[write++] = shouldUpper ? asciiUpper(byte) : asciiLower(byte);
-			shouldUpper = false;
-		} else if (byte === 0x20) {
-			shouldUpper = true;
+	let result = '';
+	let start = false;
+	for (const char of value) {
+		if (isLetter(char)) {
+			result += mapCharacter(char, start);
+			start = false;
+		} else if (char === ' ') {
+			start = true;
 		}
 	}
-
-	return decoder.decode(output.subarray(0, write));
+	return result;
 }
 
 function snakeCase(value: string): string {
-	const bytes = encoder.encode(value);
-	const output = new Uint8Array(bytes.length);
-	let write = 0;
-
-	for (const byte of bytes) {
-		if (isAsciiAlpha(byte)) output[write++] = asciiLower(byte);
-		else if (byte === 0x20) output[write++] = 0x5f;
+	let result = '';
+	for (const char of value) {
+		if (isLetter(char)) result += mapCharacter(char, false);
+		else if (char === ' ') result += '_';
 	}
-
-	return decoder.decode(output.subarray(0, write));
+	return result;
 }
 
 /* -------------------------------------------------------------------------- */
