@@ -15,7 +15,11 @@ if (force_main_thread) {
 	pool = {
 		run(task, opts) {
 			void opts;
-			return worker_fn(task).then(parseCamaroJson);
+			return worker_fn(task)
+				.then(parseCamaroJson)
+				.finally(() => {
+					if (task.recycleXml) recycleXmlUtf8Buffer(task.args[0]);
+				});
 		},
 		destroy() {},
 	};
@@ -31,11 +35,12 @@ if (force_main_thread) {
 
 	function directTask(task) {
 		if (!task.sab) return task;
+		const is_string = typeof task.xmlString === 'string';
 		return {
 			...task,
 			sab: false,
-			recycleXml: false,
-			args: [typeof task.xmlString === 'string' ? utf8BytesFromJsString(task.xmlString) : task.args[0], ...task.args.slice(1)],
+			recycleXml: is_string,
+			args: [is_string ? utf8BytesFromJsString(task.xmlString) : task.args[0], ...task.args.slice(1)],
 		};
 	}
 
@@ -50,6 +55,7 @@ if (force_main_thread) {
 				return worker_fn(local_task)
 					.then(parseCamaroJson)
 					.finally(() => {
+						if (local_task.recycleXml) recycleXmlUtf8Buffer(local_task.args[0]);
 						direct_task_active = false;
 					});
 			}
@@ -63,7 +69,7 @@ if (force_main_thread) {
 
 /** Wasm Embind Utf-16 string → std::string is slower than Utf-8 bytes + malloc; reuse the Utf-8 path. */
 const text_encoder_utf8 = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
-/** Recycled after worker transfers XML buffers back post-transform. */
+/** Spare XML buffer. Owned by at most one task at a time: taken on encode, given back once that task is done with it. */
 let xml_utf8_scratch = null;
 
 function recycleXmlUtf8Buffer(buf) {
@@ -71,9 +77,9 @@ function recycleXmlUtf8Buffer(buf) {
 		buf instanceof Uint8Array &&
 		buf.buffer &&
 		buf.buffer.byteLength > 0 &&
-		(!xml_utf8_scratch || buf.byteLength >= xml_utf8_scratch.byteLength)
+		(!xml_utf8_scratch || buf.buffer.byteLength >= xml_utf8_scratch.byteLength)
 	) {
-		xml_utf8_scratch = buf;
+		xml_utf8_scratch = new Uint8Array(buf.buffer);
 	}
 }
 
@@ -82,11 +88,13 @@ function utf8BytesFromJsString(xml) {
 		return Buffer.from(xml, 'utf8');
 	}
 	const worst_case = xml.length * 3;
-	if (!xml_utf8_scratch || xml_utf8_scratch.length < worst_case || xml_utf8_scratch.buffer.byteLength === 0) {
-		xml_utf8_scratch = new Uint8Array(Math.max(worst_case, 65536));
+	let target = xml_utf8_scratch;
+	xml_utf8_scratch = null;
+	if (!target || target.length < worst_case) {
+		target = new Uint8Array(Math.max(worst_case, 65536));
 	}
-	const { written } = text_encoder_utf8.encodeInto(xml, xml_utf8_scratch);
-	return xml_utf8_scratch.subarray(0, written);
+	const { written } = text_encoder_utf8.encodeInto(xml, target);
+	return target.subarray(0, written);
 }
 
 /**
@@ -119,7 +127,8 @@ function buildPoolTask(fn, xml, payload, extra_args = []) {
 		fn,
 		args: [payload.sab ? null : payload.xmlWire, ...extra_args],
 		sab: payload.sab,
-		recycleXml: Boolean(payload.poolOpts?.transferList?.length),
+		// Strings are encoded into a buffer we own; user-supplied binaries must never be recycled.
+		recycleXml: typeof xml === 'string' && !payload.sab,
 	};
 	if (payload.sab && typeof xml === 'string') {
 		task.xmlString = xml;

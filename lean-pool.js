@@ -16,6 +16,7 @@ const {
 } = require('./sab-ipc');
 
 const DEFAULT_MIN_THREADS = 1;
+const DEFAULT_IDLE_TIMEOUT_MS = 10000;
 
 function defaultMaxThreads() {
 	const cpus = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
@@ -30,9 +31,10 @@ function idleTimeoutMs() {
 		const n = Number(raw);
 		if (Number.isFinite(n) && n >= 0) return n;
 	}
-	// Shut down idle workers so scripts can exit; set CAMARO_IDLE_TIMEOUT=Infinity
-	// to keep workers warm (e.g. long-running servers or throughput benches).
-	return 0;
+	// Idle workers are unref'd, so keeping them warm never blocks process exit.
+	// The timeout only bounds how long their memory is held after a burst;
+	// starting a worker costs far more than a typical transform.
+	return DEFAULT_IDLE_TIMEOUT_MS;
 }
 
 class LeanWorker {
@@ -83,14 +85,36 @@ class LeanWorker {
 			if (this.pending.size === 0) this.scheduleIdleShutdown();
 		});
 		worker.on('error', (err) => {
-			for (const p of this.pending.values()) p.reject(err);
-			this.pending.clear();
+			this.rejectPending(err);
 			this.terminate();
 		});
-		worker.on('exit', () => {
-			if (this.worker === worker) this.worker = null;
+		worker.on('exit', (code) => {
+			if (this.worker !== worker) return;
+			this.worker = null;
+			this.rejectPending(new Error(`camaro worker exited unexpectedly with code ${code}`));
 		});
 		this.worker = worker;
+	}
+
+	rejectPending(err) {
+		const pending = [...this.pending.values()];
+		this.pending.clear();
+		for (const p of pending) p.reject(err);
+	}
+
+	/** Track a request and send it; a failed send must not leave the worker marked busy. */
+	send(id, message, transfer_list, resolve, reject) {
+		this.pending.set(id, { resolve, reject });
+		try {
+			this.worker.ref();
+			this.worker.postMessage(message, transfer_list);
+			return true;
+		} catch (err) {
+			this.pending.delete(id);
+			this.scheduleIdleShutdown();
+			reject(err);
+			return false;
+		}
 	}
 
 	clearIdleTimer() {
@@ -102,7 +126,9 @@ class LeanWorker {
 
 	scheduleIdleShutdown() {
 		this.clearIdleTimer();
-		if (this.idleTimeout === Infinity || !this.worker) return;
+		if (!this.worker) return;
+		this.worker.unref();
+		if (this.idleTimeout === Infinity) return;
 		this.idleTimer = setTimeout(() => {
 			this.idleTimer = null;
 			if (this.pending.size === 0) this.terminate();
@@ -151,26 +177,26 @@ class LeanWorker {
 				Atomics.store(this.sabChannel.control, CTRL.REQUEST_ID, id);
 				Atomics.store(this.sabChannel.control, CTRL.FN, fnCode(task.fn));
 			} catch (err) {
+				this.scheduleIdleShutdown();
 				return Promise.reject(err);
 			}
 			return new Promise((resolve, reject) => {
-				this.pending.set(id, { resolve, reject });
 				if (this.useSabWait) {
 					Atomics.store(this.sabChannel.control, CTRL.STATE, STATE.BUSY);
 				}
-				this.worker.postMessage({
+				const message = {
 					id,
 					sab: true,
 					waitForSab: this.useSabWait,
 					task: stripXmlFromTask(task),
-				});
-				if (this.useSabWait) this.waitForSabResult(id);
+				};
+				const sent = this.send(id, message, [], resolve, reject);
+				if (sent && this.useSabWait) this.waitForSabResult(id);
 			});
 		}
 
 		return new Promise((resolve, reject) => {
-			this.pending.set(id, { resolve, reject });
-			this.worker.postMessage({ id, task }, opts.transferList || []);
+			this.send(id, { id, task }, opts.transferList || [], resolve, reject);
 		});
 	}
 
@@ -206,13 +232,7 @@ class LeanPool {
 	}
 
 	run(task, opts = {}) {
-		if (this.queue.length === 0) {
-			for (const worker of this.workers) {
-				if (worker.pendingCount === 0) {
-					return worker.run(task, opts);
-				}
-			}
-		}
+		// Every task goes through the queue so that its completion drains the next one.
 		return new Promise((resolve, reject) => {
 			this.queue.push({ task, opts, resolve, reject });
 			this.drain();
