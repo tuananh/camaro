@@ -9,6 +9,7 @@
 
 #include "json_writer.hpp"
 #include "template_value.hpp"
+#include "utf8.hpp"
 
 #include "pugixml.hpp"
 
@@ -17,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <wchar.h>
 
 static const unsigned int kParseOptions = pugi::parse_cdata | pugi::parse_escapes;
 
@@ -55,8 +57,10 @@ struct camaro_context
 	unsigned int template_count;
 	unsigned int templates_capacity;
 	camaro_owned_bytes json_scratch;
-	char* xpath_scratch;
+	wchar_t* xpath_scratch;
 	size_t xpath_scratch_capacity;
+	char* utf8_scratch;
+	size_t utf8_scratch_capacity;
 	pugi::xml_document inplace_document;
 };
 
@@ -137,6 +141,53 @@ static double cachedNan()
 {
 	static double value = strtod("nan", 0);
 	return value;
+}
+
+static bool ensureUtf8Scratch(camaro_context& context, size_t required)
+{
+	if (required == static_cast<size_t>(-1))
+		return false;
+	if (required + 1 <= context.utf8_scratch_capacity)
+		return true;
+
+	char* buffer = static_cast<char*>(context.allocator.reallocate(context.allocator.user_data, context.utf8_scratch, required + 1));
+	if (!buffer)
+		return false;
+	context.utf8_scratch = buffer;
+	context.utf8_scratch_capacity = required + 1;
+	return true;
+}
+
+static bool wideToUtf8Scratch(camaro_context& context, const wchar_t* data, size_t size, const char*& output, size_t& output_size)
+{
+	size_t required = camaroWideToUtf8Length(data, size);
+	if (!ensureUtf8Scratch(context, required))
+		return false;
+	camaroWideToUtf8(data, size, context.utf8_scratch);
+	output = context.utf8_scratch;
+	output_size = required;
+	return true;
+}
+
+static camaro_status writeWideString(camaro_context& context, JsonWriter& writer, const wchar_t* data, size_t size)
+{
+	const char* value = 0;
+	size_t value_size = 0;
+	if (!wideToUtf8Scratch(context, data, size, value, value_size))
+		return CAMARO_STATUS_OUT_OF_MEMORY;
+	writer.writeString(value, value_size);
+	return writer.status();
+}
+
+static camaro_status writeWideKey(camaro_context& context, JsonWriter& writer, const wchar_t* data, size_t size)
+{
+	const char* value = 0;
+	size_t value_size = 0;
+	if (!wideToUtf8Scratch(context, data, size, value, value_size))
+		return CAMARO_STATUS_OUT_OF_MEMORY;
+	StringView key = {value, value_size};
+	writer.writeKey(key);
+	return writer.status();
 }
 
 static void destroyXPathEntries(camaro_context& context, XPathEntry* entry)
@@ -251,8 +302,20 @@ static camaro_status getQuery(camaro_context& context, TemplateEntry& transform_
 	memcpy(entry->expression, expression.data, expression.size);
 	entry->expression[expression.size] = '\0';
 	entry->expression_size = expression.size;
+
+	size_t wide_size = camaroUtf8ToWideLength(expression.data, expression.size);
+	wchar_t* wide_expression = static_cast<wchar_t*>(context.allocator.allocate(context.allocator.user_data, (wide_size + 1) * sizeof(wchar_t)));
+	if (!wide_expression)
+	{
+		context.allocator.free(context.allocator.user_data, entry->expression);
+		entry->~XPathEntry();
+		context.allocator.free(context.allocator.user_data, entry);
+		return CAMARO_STATUS_OUT_OF_MEMORY;
+	}
+	camaroUtf8ToWide(expression.data, expression.size, wide_expression);
 	entry->query.~xpath_query();
-	new (&entry->query) pugi::xpath_query(entry->expression);
+	new (&entry->query) pugi::xpath_query(wide_expression);
+	context.allocator.free(context.allocator.user_data, wide_expression);
 	entry->next = transform_template.xpath;
 	transform_template.xpath = entry;
 	result = &entry->query;
@@ -283,14 +346,14 @@ static double followNumberPath(pugi::xml_node context, const TemplateValue& valu
 }
 
 /** Compare the XPath string-value of an element, i.e. all of its descendant text, without building it. */
-static bool stringValueEquals(pugi::xml_node root, const char* expected)
+static bool stringValueEquals(pugi::xml_node root, const wchar_t* expected)
 {
 	for (pugi::xml_node node = root.first_child(); node;)
 	{
 		if (node.type() == pugi::node_pcdata || node.type() == pugi::node_cdata)
 		{
-			size_t size = strlen(node.value());
-			if (strncmp(expected, node.value(), size) != 0)
+			size_t size = wcslen(node.value());
+			if (wcsncmp(expected, node.value(), size) != 0)
 				return false;
 			expected += size;
 		}
@@ -310,9 +373,9 @@ static bool stringValueEquals(pugi::xml_node root, const char* expected)
 /** `name = "literal"` holds when any matching child has that string-value. */
 static bool fastBoolean(pugi::xml_node context, const TemplateValue& value)
 {
-	const char* name = value.boolean_left.data;
+	const wchar_t* name = value.boolean_left;
 	for (pugi::xml_node child = context.child(name); child; child = child.next_sibling(name))
-		if (stringValueEquals(child, value.boolean_right.data))
+		if (stringValueEquals(child, value.boolean_right))
 			return true;
 	return false;
 }
@@ -336,13 +399,13 @@ static camaro_status writeXPathString(camaro_context& context, TemplateEntry& tr
 		{
 			pugi::xml_attribute result = target.attribute(value.attribute_segment.name);
 			if (!result)
+			{
 				writer.writeEmptyString();
-			else
-				writer.writeString(result.value());
+				return writer.status();
+			}
+			return writeWideString(context, writer, result.value(), wcslen(result.value()));
 		}
-		else
-			writer.writeString(target.child_value());
-		return writer.status();
+		return writeWideString(context, writer, target.child_value(), wcslen(target.child_value()));
 	}
 
 	pugi::xpath_query* query = 0;
@@ -357,15 +420,14 @@ static camaro_status writeXPathString(camaro_context& context, TemplateEntry& tr
 	}
 	if (required > context.xpath_scratch_capacity)
 	{
-		char* buffer = static_cast<char*>(context.allocator.reallocate(context.allocator.user_data, context.xpath_scratch, required));
+		wchar_t* buffer = static_cast<wchar_t*>(context.allocator.reallocate(context.allocator.user_data, context.xpath_scratch, required * sizeof(wchar_t)));
 		if (!buffer)
 			return CAMARO_STATUS_OUT_OF_MEMORY;
 		context.xpath_scratch = buffer;
 		context.xpath_scratch_capacity = required;
 	}
 	query->evaluate_string(context.xpath_scratch, required, node);
-	writer.writeString(context.xpath_scratch, required - 1);
-	return writer.status();
+	return writeWideString(context, writer, context.xpath_scratch, required - 1);
 }
 
 static camaro_status queryNumber(camaro_context& context, TemplateEntry& transform_template, const pugi::xpath_node& node, const TemplateValue& value, double& result)
@@ -436,7 +498,7 @@ static camaro_status visitDescendants(camaro_context& context, TemplateEntry& tr
 {
 	for (pugi::xml_node node = root; node;)
 	{
-		if (node.type() == pugi::node_element && strcmp(node.name(), path.descendant_name.data) == 0)
+		if (node.type() == pugi::node_element && wcscmp(node.name(), path.descendant_name) == 0)
 		{
 			camaro_status status = writeArrayItem(context, transform_template, pugi::xpath_node(node), inner, writer, has_nan);
 			if (status != CAMARO_STATUS_OK)
@@ -587,7 +649,7 @@ static camaro_status transformInPlace(camaro_context& context, unsigned char* xm
 
 static bool sameName(pugi::xml_node left, pugi::xml_node right)
 {
-	return strcmp(left.name(), right.name()) == 0;
+	return wcscmp(left.name(), right.name()) == 0;
 }
 
 static bool hasEarlierNamedSibling(pugi::xml_node node)
@@ -607,14 +669,14 @@ static size_t namedSiblingCount(pugi::xml_node node)
 	return count;
 }
 
-static void trimText(const char*& data, size_t& size)
+static void trimText(const wchar_t*& data, size_t& size)
 {
-	while (size && (*data == ' ' || *data == '\t' || *data == '\n' || *data == '\r'))
+	while (size && (*data == L' ' || *data == L'\t' || *data == L'\n' || *data == L'\r'))
 	{
 		++data;
 		--size;
 	}
-	while (size && (data[size - 1] == ' ' || data[size - 1] == '\t' || data[size - 1] == '\n' || data[size - 1] == '\r'))
+	while (size && (data[size - 1] == L' ' || data[size - 1] == L'\t' || data[size - 1] == L'\n' || data[size - 1] == L'\r'))
 		--size;
 }
 
@@ -626,15 +688,15 @@ static camaro_status collectElementText(camaro_context& context, pugi::xml_node 
 	{
 		if (child.type() != pugi::node_pcdata && child.type() != pugi::node_cdata)
 			continue;
-		const char* value = child.value();
-		size_t size = strlen(value);
+		const wchar_t* value = child.value();
+		size_t size = wcslen(value);
 		trimText(value, size);
-		text_size += size;
+		text_size += camaroWideToUtf8Length(value, size);
 	}
 	if (!text_size)
 		return CAMARO_STATUS_OK;
 
-	text = static_cast<char*>(context.allocator.allocate(context.allocator.user_data, text_size));
+	text = static_cast<char*>(context.allocator.allocate(context.allocator.user_data, text_size + 1));
 	if (!text)
 		return CAMARO_STATUS_OUT_OF_MEMORY;
 	size_t offset = 0;
@@ -642,13 +704,13 @@ static camaro_status collectElementText(camaro_context& context, pugi::xml_node 
 	{
 		if (child.type() != pugi::node_pcdata && child.type() != pugi::node_cdata)
 			continue;
-		const char* value = child.value();
-		size_t size = strlen(value);
+		const wchar_t* value = child.value();
+		size_t size = wcslen(value);
 		trimText(value, size);
 		if (size)
 		{
-			memcpy(text + offset, value, size);
-			offset += size;
+			char* end = camaroWideToUtf8(value, size, text + offset);
+			offset = static_cast<size_t>(end - text);
 		}
 	}
 	return CAMARO_STATUS_OK;
@@ -662,7 +724,9 @@ static camaro_status writeXmlChildren(camaro_context& context, pugi::xml_node pa
 	{
 		if (child.type() != pugi::node_element || hasEarlierNamedSibling(child))
 			continue;
-		writer.writeKey(child.name());
+		camaro_status key_status = writeWideKey(context, writer, child.name(), wcslen(child.name()));
+		if (key_status != CAMARO_STATUS_OK)
+			return key_status;
 		size_t count = namedSiblingCount(child);
 		if (count == 1)
 		{
@@ -711,8 +775,20 @@ static camaro_status writeXmlElement(camaro_context& context, pugi::xml_node nod
 			writer.beginObject();
 			for (pugi::xml_attribute attribute = node.first_attribute(); attribute; attribute = attribute.next_attribute())
 			{
-				writer.writeKey(attribute.name());
-				writer.writeString(attribute.value());
+				status = writeWideKey(context, writer, attribute.name(), wcslen(attribute.name()));
+				if (status != CAMARO_STATUS_OK)
+				{
+					if (text)
+						context.allocator.free(context.allocator.user_data, text);
+					return status;
+				}
+				status = writeWideString(context, writer, attribute.value(), wcslen(attribute.value()));
+				if (status != CAMARO_STATUS_OK)
+				{
+					if (text)
+						context.allocator.free(context.allocator.user_data, text);
+					return status;
+				}
 			}
 			writer.endObject();
 		}
@@ -780,6 +856,8 @@ camaro_status camaro_context_create(const camaro_allocator* allocator, camaro_co
 	initializeOwnedBytes(result->json_scratch, selected);
 	result->xpath_scratch = 0;
 	result->xpath_scratch_capacity = 0;
+	result->utf8_scratch = 0;
+	result->utf8_scratch_capacity = 0;
 	*context = result;
 	return CAMARO_STATUS_OK;
 }
@@ -800,6 +878,8 @@ void camaro_context_destroy(camaro_context* context)
 	camaro_owned_bytes_release(&context->json_scratch);
 	if (context->xpath_scratch)
 		context->allocator.free(context->allocator.user_data, context->xpath_scratch);
+	if (context->utf8_scratch)
+		context->allocator.free(context->allocator.user_data, context->utf8_scratch);
 	camaro_allocator allocator = context->allocator;
 	context->~camaro_context();
 	allocator.free(allocator.user_data, context);
@@ -922,11 +1002,12 @@ camaro_status camaro_pretty_print(camaro_context* context, camaro_bytes xml, int
 
 	JsonWriter writer(context->allocator);
 	XmlBufferWriter xml_writer(writer);
-	char* indent = static_cast<char*>(context->allocator.allocate(context->allocator.user_data, static_cast<size_t>(indent_size) + 1));
+	wchar_t* indent = static_cast<wchar_t*>(context->allocator.allocate(context->allocator.user_data, (static_cast<size_t>(indent_size) + 1) * sizeof(wchar_t)));
 	if (!indent)
 		return CAMARO_STATUS_OUT_OF_MEMORY;
-	memset(indent, ' ', static_cast<size_t>(indent_size));
-	indent[indent_size] = '\0';
+	for (int i = 0; i < indent_size; ++i)
+		indent[i] = L' ';
+	indent[indent_size] = 0;
 	document.print(xml_writer, indent, pugi::format_default, pugi::encoding_utf8);
 	context->allocator.free(context->allocator.user_data, indent);
 	camaro_status status = writer.status();

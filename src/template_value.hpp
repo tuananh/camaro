@@ -59,7 +59,7 @@ struct PathSegment
 {
 	size_t start;
 	size_t length;
-	const char* name;
+	const wchar_t* name;
 	PathSegment* next;
 };
 
@@ -94,13 +94,13 @@ struct TemplateValue
 	bool path_has_attribute;
 	PathSegment attribute_segment;
 	bool simple_descendant_name;
-	StringView descendant_name;
+	const wchar_t* descendant_name;
 	bool fast_number;
 	StringView number_path;
 	bool number_path_absolute;
 	bool fast_boolean;
-	StringView boolean_left;
-	StringView boolean_right;
+	const wchar_t* boolean_left;
+	const wchar_t* boolean_right;
 };
 
 camaro_status parseTemplate(CamaroArena& arena, camaro_bytes input, TemplateValue*& value);

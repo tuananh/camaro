@@ -10,6 +10,7 @@ CORE_FLAGS=(
   -std=gnu++98
   -fno-exceptions
   -fno-rtti
+  -fno-strict-aliasing
   -Wall
   -Wextra
   -Wshadow
@@ -44,6 +45,7 @@ done
 echo "2/3 Compiling modern Embind adapter"
 emcc \
   -std=gnu++17 \
+  -fno-strict-aliasing \
   -Wall \
   -Wextra \
   -Wshadow \
@@ -56,9 +58,10 @@ emcc \
   -o "$BUILD_DIR/camaro_bindings.o"
 
 echo "3/3 Linking camaro wasm bindings"
-emcc \
+em++ \
   --bind \
   ${OPTIMIZE} \
+  -fno-strict-aliasing \
   -flto \
   -msimd128 \
   -DNDEBUG \

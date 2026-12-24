@@ -6,6 +6,7 @@
  */
 
 #include "template_value.hpp"
+#include "utf8.hpp"
 
 #include <ctype.h>
 #include <string.h>
@@ -484,12 +485,23 @@ private:
 	camaro_status status_;
 };
 
+static wchar_t* copyWideString(CamaroArena& arena, StringView value)
+{
+	size_t length = camaroUtf8ToWideLength(value.data, value.size);
+	wchar_t* result = static_cast<wchar_t*>(arena.allocate((length + 1) * sizeof(wchar_t)));
+	if (!result)
+		return 0;
+	camaroUtf8ToWide(value.data, value.size, result);
+	return result;
+}
+
 static camaro_status appendPathSegment(CamaroArena& arena, TemplateValue& value, StringView source, size_t start, size_t length)
 {
 	PathSegment* segment = static_cast<PathSegment*>(arena.allocate(sizeof(PathSegment)));
 	if (!segment)
 		return CAMARO_STATUS_OUT_OF_MEMORY;
-	char* name = arena.copy(source.data + start, length);
+	StringView part = {source.data + start, length};
+	wchar_t* name = copyWideString(arena, part);
 	if (!name)
 		return CAMARO_STATUS_OUT_OF_MEMORY;
 
@@ -526,7 +538,8 @@ static camaro_status parseNavPath(CamaroArena& arena, TemplateValue& value, Stri
 				valid = false;
 				return CAMARO_STATUS_OK;
 			}
-			char* name = arena.copy(path.data + start + 1, end - start - 1);
+			StringView part = {path.data + start + 1, end - start - 1};
+			wchar_t* name = copyWideString(arena, part);
 			if (!name)
 				return CAMARO_STATUS_OUT_OF_MEMORY;
 			value.path_has_attribute = true;
@@ -582,12 +595,11 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 		StringView name = {path.data + 2, path.size - 2};
 		if (isSimpleNavPath(name))
 		{
-			char* copied = arena.copy(name.data, name.size);
+			wchar_t* copied = copyWideString(arena, name);
 			if (!copied)
 				return CAMARO_STATUS_OUT_OF_MEMORY;
 			value.simple_descendant_name = true;
-			value.descendant_name.data = copied;
-			value.descendant_name.size = name.size;
+			value.descendant_name = copied;
 		}
 	}
 
@@ -635,11 +647,9 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 	value.fast_boolean = isPlainName(left);
 	if (value.fast_boolean)
 	{
-		value.boolean_left.data = arena.copy(left.data, left.size);
-		value.boolean_left.size = left.size;
-		value.boolean_right.data = arena.copy(right.data, right.size);
-		value.boolean_right.size = right.size;
-		if (!value.boolean_left.data || !value.boolean_right.data)
+		value.boolean_left = copyWideString(arena, left);
+		value.boolean_right = copyWideString(arena, right);
+		if (!value.boolean_left || !value.boolean_right)
 			return CAMARO_STATUS_OUT_OF_MEMORY;
 	}
 	return CAMARO_STATUS_OK;
