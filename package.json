@@ -62,7 +62,7 @@
 	"author": "Tuan Anh Tran <me@tuananh.org> (https://tuananh.org)",
 	"license": "MIT",
 	"napa": {
-		"pugixml": "anhthang/pugixml#946461b28ea222d2ba6542f0b2696cd84b4f3c9e"
+		"pugixml": "anhthang/pugixml#9490285231ae96b8220af4b577123a7141b01fd7"
 	},
 	"napa-config": {
 		"cache": false
