@@ -19,12 +19,25 @@ parentPort.on('message', async ({ id, task, sab: useSab, waitForSab }) => {
 			Atomics.store(sabChannel.control, CTRL.STATE, STATE.BUSY);
 			const raw = await workerFn(localTask);
 			if (waitForSab) {
-				writeResultToSab(sabChannel, raw);
-				Atomics.store(sabChannel.control, CTRL.STATE, STATE.DONE);
+				let fits = true;
+				try {
+					writeResultToSab(sabChannel, raw);
+				} catch (err) {
+					if (!(err instanceof RangeError)) throw err;
+					fits = false;
+				}
+				if (fits) {
+					Atomics.store(sabChannel.control, CTRL.STATE, STATE.DONE);
+					Atomics.notify(sabChannel.control, CTRL.STATE, 1);
+					return;
+				}
+				// The result outgrew the shared buffer: wake the waiter without
+				// a result and deliver it through postMessage below.
+				Atomics.store(sabChannel.control, CTRL.STATE, STATE.IDLE);
 				Atomics.notify(sabChannel.control, CTRL.STATE, 1);
-				return;
+			} else {
+				Atomics.store(sabChannel.control, CTRL.STATE, STATE.DONE);
 			}
-			Atomics.store(sabChannel.control, CTRL.STATE, STATE.DONE);
 			// JSON strings are cheaply cloned by V8. Avoiding the explicit
 			// UTF-8 encode into SAB and decode on the parent removes two
 			// copies from the latency-sensitive single-request path.
