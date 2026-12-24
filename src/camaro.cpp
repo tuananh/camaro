@@ -282,10 +282,39 @@ static double followNumberPath(pugi::xml_node context, const TemplateValue& valu
 	return target ? target.text().as_double() : cachedNan();
 }
 
+/** Compare the XPath string-value of an element, i.e. all of its descendant text, without building it. */
+static bool stringValueEquals(pugi::xml_node root, const char* expected)
+{
+	for (pugi::xml_node node = root.first_child(); node;)
+	{
+		if (node.type() == pugi::node_pcdata || node.type() == pugi::node_cdata)
+		{
+			size_t size = strlen(node.value());
+			if (strncmp(expected, node.value(), size) != 0)
+				return false;
+			expected += size;
+		}
+
+		pugi::xml_node next = node.first_child();
+		while (!next && node != root)
+		{
+			next = node.next_sibling();
+			if (!next)
+				node = node.parent();
+		}
+		node = next;
+	}
+	return *expected == '\0';
+}
+
+/** `name = "literal"` holds when any matching child has that string-value. */
 static bool fastBoolean(pugi::xml_node context, const TemplateValue& value)
 {
-	pugi::xml_node child = context.child(value.boolean_left.data);
-	return child && strcmp(child.child_value(), value.boolean_right.data) == 0;
+	const char* name = value.boolean_left.data;
+	for (pugi::xml_node child = context.child(name); child; child = child.next_sibling(name))
+		if (stringValueEquals(child, value.boolean_right.data))
+			return true;
+	return false;
 }
 
 static camaro_status writeXPathString(camaro_context& context, TemplateEntry& transform_template, const pugi::xpath_node& node, const TemplateValue& value, JsonWriter& writer)

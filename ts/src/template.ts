@@ -346,10 +346,6 @@ function returnType(path: string): ScalarReturnType {
 	return 'string';
 }
 
-function trimTemplateWhitespace(value: string): string {
-	return value.replace(/^[ \t]+|[ \t]+$/g, '');
-}
-
 function evaluateNumberScalar(path: string, context: XPathContext): number {
 	if (path.startsWith('number(') && path.length >= 9 && path.endsWith(')')) {
 		const inner = path.slice(7, -1);
@@ -362,33 +358,23 @@ function evaluateNumberScalar(path: string, context: XPathContext): number {
 	return evaluateNumber(parsed, context);
 }
 
+const NAME_EQUALS_TEXT = /^[ \t]*([A-Za-z_][\w.-]*)[ \t]*=[ \t]*("[^"]*"|'[^']*'|true|false)[ \t]*$/;
+
+/**
+ * Match the inside of `boolean(name = "literal")`. Unquoted true and false are
+ * element names in XPath, but templates have always been able to use them as
+ * text, so `name = true` keeps working.
+ */
+export function parseNameEqualsText(inner: string): { name: string; text: string } | null {
+	const match = NAME_EQUALS_TEXT.exec(inner);
+	if (!match) return null;
+	const right = match[2];
+	return { name: match[1], text: right === 'true' || right === 'false' ? right : right.slice(1, -1) };
+}
+
 function evaluateBooleanScalar(path: string, context: XPathContext): boolean {
-	if (path.startsWith('boolean(') && path.length >= 10 && path.endsWith(')')) {
-		const inner = path.slice(8, -1);
-		const equal = inner.indexOf('=');
-
-		if (equal !== -1) {
-			let left = trimTemplateWhitespace(inner.slice(0, equal));
-			let right = trimTemplateWhitespace(inner.slice(equal + 1));
-
-			if (right.length >= 2) {
-				const first = right[0];
-				const last = right[right.length - 1];
-				if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-					right = right.slice(1, -1);
-				}
-			}
-
-			const fast =
-				left.indexOf('(') === -1 && left.indexOf('/') === -1 && left.indexOf('@') === -1;
-
-			if (fast) {
-				const node = context.item.kind === 'attribute' ? context.item.attribute.owner : context.item.node;
-				const child = firstElementChild(node, left);
-				return child !== null && firstChildValue(child) === right;
-			}
-		}
-	}
+	const bare = parseNameEqualsText(path.slice(8, -1));
+	if (bare && (bare.text === 'true' || bare.text === 'false')) path = `boolean(${bare.name} = "${bare.text}")`;
 
 	const parsed = expression(path);
 	if (!parsed) return false;
