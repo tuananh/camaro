@@ -130,6 +130,26 @@ static StringView trim(StringView value)
 	return value;
 }
 
+static bool isPlainName(StringView value)
+{
+	if (value.empty() || !(isalpha(static_cast<unsigned char>(value.data[0])) || value.data[0] == '_'))
+		return false;
+
+	for (size_t i = 1; i < value.size; ++i)
+	{
+		unsigned char c = static_cast<unsigned char>(value.data[i]);
+		if (!isalnum(c) && c != '_' && c != '-' && c != '.')
+			return false;
+	}
+
+	return true;
+}
+
+static bool isStringLiteral(StringView value)
+{
+	return value.size >= 2 && (value.data[0] == '"' || value.data[0] == '\'') && findCharacter(value, value.data[0], 1) == value.size - 1;
+}
+
 static void initializeValue(TemplateValue& value)
 {
 	memset(&value, 0, sizeof(value));
@@ -598,34 +618,29 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 	if (equal == inner.size)
 		return CAMARO_STATUS_OK;
 
-	value.boolean_left.data = inner.data;
-	value.boolean_left.size = equal;
-	value.boolean_right.data = inner.data + equal + 1;
-	value.boolean_right.size = inner.size - equal - 1;
-	value.boolean_left = trim(value.boolean_left);
-	value.boolean_right = trim(value.boolean_right);
-	if (value.boolean_right.size >= 2)
+	StringView left = {inner.data, equal};
+	StringView right = {inner.data + equal + 1, inner.size - equal - 1};
+	left = trim(left);
+	right = trim(right);
+	if (isStringLiteral(right))
 	{
-		char first = value.boolean_right.data[0];
-		char last = value.boolean_right.data[value.boolean_right.size - 1];
-		if ((first == '"' && last == '"') || (first == '\'' && last == '\''))
-		{
-			++value.boolean_right.data;
-			value.boolean_right.size -= 2;
-		}
+		++right.data;
+		right.size -= 2;
 	}
+	else if (!right.equals("true") && !right.equals("false"))
+		return CAMARO_STATUS_OK;
 
-	value.fast_boolean = findCharacter(value.boolean_left, '(', 0) == value.boolean_left.size &&
-	                     findCharacter(value.boolean_left, '/', 0) == value.boolean_left.size &&
-	                     findCharacter(value.boolean_left, '@', 0) == value.boolean_left.size;
+	// Unquoted true and false are element names in XPath, but templates have
+	// always been able to use them as text, so `name = true` keeps working.
+	value.fast_boolean = isPlainName(left);
 	if (value.fast_boolean)
 	{
-		char* left = arena.copy(value.boolean_left.data, value.boolean_left.size);
-		char* right = arena.copy(value.boolean_right.data, value.boolean_right.size);
-		if (!left || !right)
+		value.boolean_left.data = arena.copy(left.data, left.size);
+		value.boolean_left.size = left.size;
+		value.boolean_right.data = arena.copy(right.data, right.size);
+		value.boolean_right.size = right.size;
+		if (!value.boolean_left.data || !value.boolean_right.data)
 			return CAMARO_STATUS_OUT_OF_MEMORY;
-		value.boolean_left.data = left;
-		value.boolean_right.data = right;
 	}
 	return CAMARO_STATUS_OK;
 }

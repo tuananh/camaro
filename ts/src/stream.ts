@@ -16,7 +16,7 @@ import {
 	skipDeclaration,
 	XML_WHITESPACE,
 } from './xml';
-import { asDouble, isSimpleNavPath, parseNavPath, TemplateNode } from './template';
+import { asDouble, isSimpleNavPath, parseNameEqualsText, parseNavPath, TemplateNode } from './template';
 
 export type StreamPath = { kind: 'nav'; segments: string[] } | { kind: 'descendant'; name: string };
 
@@ -47,6 +47,13 @@ interface PendingCapture {
 	booleanRight?: string;
 	targetSeen: boolean;
 	textCaptured: boolean;
+}
+
+/** An open element whose string-value, all of its descendant text, is compared when it closes. */
+interface BooleanTest {
+	capture: PendingCapture;
+	depth: number;
+	text: string;
 }
 
 interface ActiveArray {
@@ -93,14 +100,6 @@ function skipSpaces(source: string, position: number, length: number): number {
 		position++;
 	}
 	return position;
-}
-
-function trimWs(value: string): string {
-	let start = 0;
-	let end = value.length;
-	while (start < end && (value.charCodeAt(start) === 0x20 || value.charCodeAt(start) === 0x09)) start++;
-	while (end > start && (value.charCodeAt(end - 1) === 0x20 || value.charCodeAt(end - 1) === 0x09)) end--;
-	return value.slice(start, end);
 }
 
 function planNeedsAttrs(plan: StreamValue | StreamItem): boolean {
@@ -294,18 +293,9 @@ function compileStreamScalar(value: string): StreamScalar | null {
 	}
 
 	if (value.startsWith('boolean(') && value.length >= 10 && value.endsWith(')')) {
-		const inner = value.slice(8, -1);
-		const equal = inner.indexOf('=');
-		if (equal !== -1) {
-			const left = trimWs(inner.slice(0, equal));
-			let right = trimWs(inner.slice(equal + 1));
-			if (left.indexOf('(') === -1 && left.indexOf('/') === -1 && left.indexOf('@') === -1) {
-				if (right.length >= 2 && ((right[0] === '"' && right[right.length - 1] === '"') || (right[0] === "'" && right[right.length - 1] === "'"))) {
-					right = right.slice(1, -1);
-				}
-				return { kind: 'boolean', left, right };
-			}
-		}
+		// Every other comparison goes through the XPath evaluator.
+		const comparison = parseNameEqualsText(value.slice(8, -1));
+		if (comparison) return { kind: 'boolean', left: comparison.name, right: comparison.text };
 		return null;
 	}
 
@@ -331,6 +321,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 	const elementStack: string[] = [];
 	const textCaptures: Record<number, PendingCapture[]> = {};
 	let textCaptureCount = 0;
+	const booleanTests: BooleanTest[] = [];
 	const objectFrames: ObjectFrame[] = [];
 	let rootArray: ArrayFrame | null = null;
 	const maxRel = collectMaxRel(plan, 0);
@@ -465,8 +456,18 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 
 	const assignCaptureText = (capture: PendingCapture, value: string): void => {
 		if (capture.valueKind === 'string') writeSlot(capture.slot, value);
-		else if (capture.valueKind === 'number') writeSlot(capture.slot, asDouble(value));
-		else writeSlot(capture.slot, value === capture.booleanRight);
+		else writeSlot(capture.slot, asDouble(value));
+	};
+
+	const addText = (value: string): void => {
+		for (const test of booleanTests) test.text += value;
+		const captures = textCaptureCount > 0 ? textCaptures[elementStack.length] : undefined;
+		if (!captures) return;
+		for (const capture of captures) {
+			if (capture.textCaptured) continue;
+			capture.textCaptured = true;
+			assignCaptureText(capture, value);
+		}
 	};
 
 	const collectMatches = (depth: number, name: string): { captures: PendingCapture[]; arrays: ActiveArray[]; needAttrs: boolean } => {
@@ -535,6 +536,10 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 
 	const applyMatches = (captures: PendingCapture[], arrays: ActiveArray[], depth: number, attributes: Attr[] | null): void => {
 		for (const capture of captures) {
+			if (capture.valueKind === 'boolean') {
+				booleanTests.push({ capture, depth, text: '' });
+				continue;
+			}
 			capture.targetSeen = true;
 
 			if (capture.attribute !== null) {
@@ -545,7 +550,6 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 				);
 			} else {
 				if (capture.valueKind === 'number') writeSlot(capture.slot, 0);
-				else if (capture.valueKind === 'boolean') writeSlot(capture.slot, capture.booleanRight === '');
 				registerTextCapture(depth, capture);
 			}
 		}
@@ -554,6 +558,13 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 	};
 
 	const closeElement = (depth: number): void => {
+		while (booleanTests.length > 0 && booleanTests[booleanTests.length - 1].depth === depth) {
+			const { capture, text } = booleanTests.pop()!;
+			if (text === capture.booleanRight) {
+				writeSlot(capture.slot, true);
+				capture.targetSeen = true;
+			}
+		}
 		if (textCaptureCount > 0) {
 			const list = textCaptures[depth];
 			if (list) {
@@ -674,30 +685,19 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			const nextTag = source.indexOf('<', position);
 			const end = nextTag === -1 ? length : nextTag;
 
-			if (textCaptureCount > 0) {
-				const depth = elementStack.length;
-				const captures = textCaptures[depth];
-
-				if (captures && captures.length > 0) {
-					let hasText = false;
-					for (let index = position; index < end; index++) {
-						const code = source.charCodeAt(index);
-						if (code >= 128 || XML_WHITESPACE[code] === 0) {
-							hasText = true;
-							break;
-						}
+			if (booleanTests.length > 0 || (textCaptureCount > 0 && textCaptures[elementStack.length])) {
+				let hasText = false;
+				for (let index = position; index < end; index++) {
+					const code = source.charCodeAt(index);
+					if (code >= 128 || XML_WHITESPACE[code] === 0) {
+						hasText = true;
+						break;
 					}
-					if (hasText) {
-						const raw = source.slice(position, end);
-						const value = raw.indexOf('&') === -1 ? raw : decodeEntities(raw);
-						if (value.length > 0) {
-							for (const capture of captures) {
-								if (capture.textCaptured) continue;
-								capture.textCaptured = true;
-								assignCaptureText(capture, value);
-							}
-						}
-					}
+				}
+				if (hasText) {
+					const raw = source.slice(position, end);
+					const value = raw.indexOf('&') === -1 ? raw : decodeEntities(raw);
+					if (value.length > 0) addText(value);
 				}
 			}
 
@@ -758,17 +758,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 				if (end === -1) return null;
 				const value = source.slice(state.position, end);
 				state.position = end + 3;
-
-				if (textCaptureCount > 0) {
-					const captures = textCaptures[elementStack.length];
-					if (captures) {
-						for (const capture of captures) {
-							if (capture.textCaptured) continue;
-							capture.textCaptured = true;
-							assignCaptureText(capture, value);
-						}
-					}
-				}
+				addText(value);
 				continue;
 			}
 
