@@ -3,17 +3,7 @@
 const os = require('os');
 const { Worker } = require('worker_threads');
 const { parseCamaroJson } = require('./json-parse');
-const {
-	sabEnabled,
-	createSabChannel,
-	writeBytesToSab,
-	writeStringXmlToSab,
-	readResultFromSab,
-	stripXmlFromTask,
-	CTRL,
-	STATE,
-	fnCode,
-} = require('./sab-ipc');
+const { sabEnabled, createSabChannel, writeBytesToSab, writeStringXmlToSab, stripXmlFromTask, CTRL, fnCode } = require('./sab-ipc');
 
 const DEFAULT_MIN_THREADS = 1;
 const DEFAULT_IDLE_TIMEOUT_MS = 10000;
@@ -43,7 +33,6 @@ class LeanWorker {
 		this.idleTimeout = idleTimeout;
 		this.onRecycleXml = onRecycleXml;
 		this.useSab = useSab;
-		this.useSabWait = useSab && typeof Atomics.waitAsync === 'function' && typeof Atomics.notify === 'function';
 		this.sabChannel = useSab ? createSabChannel() : null;
 		this.worker = null;
 		this.seq = 0;
@@ -59,20 +48,13 @@ class LeanWorker {
 		if (this.worker) return;
 		const workerOpts = this.sabChannel != null ? { workerData: { sab: this.sabChannel } } : undefined;
 		const worker = new Worker(this.filename, workerOpts);
-		worker.unref();
-		worker.on('message', ({ id, result, error, xmlBuf, sab, raw }) => {
+		worker.on('message', ({ id, result, error, xmlBuf, raw }) => {
 			if (xmlBuf && this.onRecycleXml) this.onRecycleXml(xmlBuf);
 			const p = this.pending.get(id);
 			this.pending.delete(id);
 			if (!p) return;
 			if (error) {
 				p.reject(new Error(error));
-			} else if (sab && this.sabChannel) {
-				try {
-					p.resolve(readResultFromSab(this.sabChannel));
-				} catch (err) {
-					p.reject(err);
-				}
 			} else if (raw) {
 				try {
 					p.resolve(parseCamaroJson(result));
@@ -93,6 +75,8 @@ class LeanWorker {
 			this.worker = null;
 			this.rejectPending(new Error(`camaro worker exited unexpectedly with code ${code}`));
 		});
+		// Must come last: adding a 'message' listener makes the worker hold the process open again.
+		worker.unref();
 		this.worker = worker;
 	}
 
@@ -108,12 +92,10 @@ class LeanWorker {
 		try {
 			this.worker.ref();
 			this.worker.postMessage(message, transfer_list);
-			return true;
 		} catch (err) {
 			this.pending.delete(id);
 			this.scheduleIdleShutdown();
 			reject(err);
-			return false;
 		}
 	}
 
@@ -136,32 +118,6 @@ class LeanWorker {
 		this.idleTimer.unref();
 	}
 
-	settleSabResult(id) {
-		if (!this.sabChannel || Atomics.load(this.sabChannel.control, CTRL.STATE) !== STATE.DONE) {
-			return;
-		}
-		const p = this.pending.get(id);
-		this.pending.delete(id);
-		if (!p) return;
-		try {
-			p.resolve(readResultFromSab(this.sabChannel));
-		} catch (err) {
-			p.reject(err);
-		}
-		if (this.pending.size === 0) this.scheduleIdleShutdown();
-	}
-
-	waitForSabResult(id) {
-		const channel = this.sabChannel;
-		if (!channel) return;
-		const waiter = Atomics.waitAsync(channel.control, CTRL.STATE, STATE.BUSY);
-		if (waiter.async) {
-			waiter.value.then(() => this.settleSabResult(id));
-		} else {
-			this.settleSabResult(id);
-		}
-	}
-
 	run(task, opts = {}) {
 		this.ensureWorker();
 		this.clearIdleTimer();
@@ -181,17 +137,7 @@ class LeanWorker {
 				return Promise.reject(err);
 			}
 			return new Promise((resolve, reject) => {
-				if (this.useSabWait) {
-					Atomics.store(this.sabChannel.control, CTRL.STATE, STATE.BUSY);
-				}
-				const message = {
-					id,
-					sab: true,
-					waitForSab: this.useSabWait,
-					task: stripXmlFromTask(task),
-				};
-				const sent = this.send(id, message, [], resolve, reject);
-				if (sent && this.useSabWait) this.waitForSabResult(id);
+				this.send(id, { id, sab: true, task: stripXmlFromTask(task) }, [], resolve, reject);
 			});
 		}
 
@@ -224,6 +170,9 @@ class LeanPool {
 		this.maxThreads = maxThreads || (envSize > 0 ? envSize : defaultMaxThreads());
 		this.workers = [];
 		this.queue = [];
+		/** Tasks accepted but not settled yet, queued ones included. */
+		this.unfinished = 0;
+		this.idleListeners = [];
 		for (let i = 0; i < Math.min(DEFAULT_MIN_THREADS, this.maxThreads); i++) {
 			const worker = new LeanWorker(this.filename, this.idleTimeout, this.onRecycleXml, this.useSab);
 			worker.ensureWorker();
@@ -234,6 +183,7 @@ class LeanPool {
 	run(task, opts = {}) {
 		// Every task goes through the queue so that its completion drains the next one.
 		return new Promise((resolve, reject) => {
+			this.unfinished++;
 			this.queue.push({ task, opts, resolve, reject });
 			this.drain();
 		});
@@ -252,12 +202,18 @@ class LeanPool {
 			worker
 				.run(job.task, job.opts)
 				.then(job.resolve, job.reject)
-				.finally(() => this.drain());
+				.finally(() => {
+					this.unfinished--;
+					this.drain();
+					if (this.unfinished === 0) for (const listener of this.idleListeners.splice(0)) listener();
+				});
 		}
 	}
 
-	destroy() {
-		return Promise.all(this.workers.map((w) => w.destroy()));
+	/** Lets unfinished tasks complete, then stops the workers. */
+	async destroy() {
+		while (this.unfinished > 0) await new Promise((resolve) => this.idleListeners.push(resolve));
+		await Promise.all(this.workers.map((w) => w.destroy()));
 	}
 }
 

@@ -1,23 +1,29 @@
 'use strict';
 
-const Module = require('./dist/camaro');
 const { parseCamaroJson } = require('./json-parse');
 
-let cached_instance;
-const template_ids = new Map();
+/**
+ * The native template registry only grows. Once this many distinct templates
+ * are registered, the WASM instance is replaced by a fresh one, which releases
+ * the registry together with its memory.
+ */
+const MAX_TEMPLATES = 1000;
+
+/** The WASM instance with everything that is only valid for it: template ids and heap pointers. */
+let runtime = null;
 const profile_text_encoder = new TextEncoder();
 let profile_utf8_scratch = null;
 
 function callWasmBinding(method_name, ...args) {
-	if (!cached_instance) throw new Error('camaro is not initialized yet.');
-	return cached_instance[method_name](...args);
+	if (!runtime) throw new Error('camaro is not initialized yet.');
+	return runtime.instance[method_name](...args);
 }
 
 function templateId(template) {
-	let id = template_ids.get(template);
+	let id = runtime.template_ids.get(template);
 	if (id === undefined) {
 		id = callWasmBinding('registerTemplate', template);
-		template_ids.set(template, id);
+		runtime.template_ids.set(template, id);
 	}
 	return id;
 }
@@ -42,39 +48,61 @@ function asUint8View(input) {
 }
 
 function withMallocUtf8(u8_view, wasm_call) {
-	const instance = cached_instance;
+	const { instance } = runtime;
 	const size = u8_view.byteLength;
 	if (size === 0) return wasm_call(0, 0);
 	const need = size + 1;
-	if (!withMallocUtf8.scratch || withMallocUtf8.cap < need) {
-		if (withMallocUtf8.scratch) instance._free(withMallocUtf8.scratch);
-		withMallocUtf8.cap = Math.max(need, withMallocUtf8.cap * 2 || 65536);
-		withMallocUtf8.scratch = instance._malloc(withMallocUtf8.cap);
-		if (!withMallocUtf8.scratch) throw new Error('camaro WASM heap allocation failed');
+	if (!runtime.scratch || runtime.scratch_size < need) {
+		if (runtime.scratch) instance._free(runtime.scratch);
+		runtime.scratch_size = Math.max(need, runtime.scratch_size * 2 || 65536);
+		runtime.scratch = instance._malloc(runtime.scratch_size);
+		if (!runtime.scratch) throw new Error('camaro WASM heap allocation failed');
 	}
-	instance.HEAPU8.set(u8_view.subarray(0, size), withMallocUtf8.scratch);
-	instance.HEAPU8[withMallocUtf8.scratch + size] = 0;
-	return wasm_call(withMallocUtf8.scratch, size);
+	instance.HEAPU8.set(u8_view.subarray(0, size), runtime.scratch);
+	instance.HEAPU8[runtime.scratch + size] = 0;
+	return wasm_call(runtime.scratch, size);
 }
-withMallocUtf8.scratch = 0;
-withMallocUtf8.cap = 0;
 
 // Non-MODULARIZE emscripten exports the Module object; wasm init is async.
-const ready = new Promise((resolve) => {
-	const finish = () => {
-		cached_instance = Module;
-		resolve();
-	};
-	if (Module.calledRun) {
-		finish();
-	} else {
-		const previous = Module.onRuntimeInitialized;
-		Module.onRuntimeInitialized = function () {
-			if (typeof previous === 'function') previous();
-			finish();
+function initRuntime(instance) {
+	return new Promise((resolve) => {
+		const finish = () => {
+			runtime = { instance, template_ids: new Map(), scratch: 0, scratch_size: 0 };
+			resolve();
 		};
+		if (instance.calledRun) {
+			finish();
+		} else {
+			const previous = instance.onRuntimeInitialized;
+			instance.onRuntimeInitialized = function () {
+				if (typeof previous === 'function') previous();
+				finish();
+			};
+		}
+	});
+}
+
+let ready = initRuntime(require('./dist/camaro'));
+let replacing = false;
+let can_replace = true;
+
+/** Evaluate the emscripten module again: every evaluation owns a separate WASM instance. */
+async function replaceRuntime() {
+	try {
+		const path = require.resolve('./dist/camaro');
+		const previous = require.cache[path];
+		delete require.cache[path];
+		// The parent module also references its children; drop that too or the old instance stays alive.
+		const index = module.children.indexOf(previous);
+		if (index !== -1) module.children.splice(index, 1);
+		await initRuntime(require('./dist/camaro'));
+	} catch {
+		// No usable module cache, e.g. in a bundle: carry on with the current instance.
+		can_replace = false;
+	} finally {
+		replacing = false;
 	}
-});
+}
 
 function runTask({ fn, args }) {
 	if (fn === 'transform') {
@@ -100,12 +128,16 @@ function runTask({ fn, args }) {
 }
 
 module.exports = async (task) => {
+	if (can_replace && !replacing && runtime && runtime.template_ids.size >= MAX_TEMPLATES) {
+		replacing = true;
+		ready = replaceRuntime();
+	}
 	await ready;
 	return runTask(task);
 };
 module.exports.whenReady = () => ready;
 module.exports.runSync = (task) => {
-	if (!cached_instance) throw new Error('camaro is not initialized yet.');
+	if (!runtime) throw new Error('camaro is not initialized yet.');
 	return runTask(task);
 };
 module.exports.profileTransform = async (xml, template) => {

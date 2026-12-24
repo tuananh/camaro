@@ -88,13 +88,13 @@ function xmlText(xml: XmlInput): string {
 const templateCache = new Map<string, ReturnType<typeof parseTemplate>>();
 const streamPlanCache = new WeakMap<object, StreamPlan | null>();
 
-function compileOrCache(template: object): StreamPlan | null {
-	let plan = streamPlanCache.get(template);
+/** Keyed by the parsed template: the caller may change its own template object between calls. */
+function compileOrCache(parsedTemplate: NonNullable<ReturnType<typeof parseTemplate>>): StreamPlan | null {
+	let plan = streamPlanCache.get(parsedTemplate);
 	if (plan !== undefined) return plan;
 
-	const parsedTemplate = parseTemplateJson(template);
-	plan = parsedTemplate ? compileStreamPlan(parsedTemplate) : null;
-	streamPlanCache.set(template, plan);
+	plan = compileStreamPlan(parsedTemplate);
+	streamPlanCache.set(parsedTemplate, plan);
 	return plan;
 }
 
@@ -119,13 +119,13 @@ export async function transform<const T>(xml: XmlInput, template: T): Promise<Tr
 	validateXml(xml);
 	validateTemplate(template);
 
-	const streamPlan = compileOrCache(template);
+	const parsedTemplate = parseTemplateJson(template);
+	const streamPlan = parsedTemplate ? compileOrCache(parsedTemplate) : null;
 	if (streamPlan) {
 		const result = streamTransform(xmlText(xml), streamPlan);
 		return (result === null ? {} : result) as TransformResult<T>;
 	}
 
-	const parsedTemplate = parseTemplateJson(template);
 	if (!parsedTemplate) return {} as TransformResult<T>;
 
 	const document = parseXml(xmlText(xml));

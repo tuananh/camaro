@@ -174,17 +174,6 @@ function isEmptyObject(obj) {
 	return Object.entries(obj).length === 0 && obj.constructor === Object;
 }
 
-const template_string_cache = new WeakMap();
-
-function templateString(template) {
-	let cached = template_string_cache.get(template);
-	if (cached === undefined) {
-		cached = JSON.stringify(template);
-		template_string_cache.set(template, cached);
-	}
-	return cached;
-}
-
 /**
  * convert xml to json base on the template object
  * @param {string|Buffer|Uint8Array|ArrayBuffer} xml xml as UTF-8 string or raw bytes
@@ -199,7 +188,7 @@ function transform(xml, template) {
 	}
 
 	const payload = xmlPayloadForWorkerThread(xml);
-	return dispatchPool(buildPoolTask('transform', xml, payload, [templateString(template)]), payload.poolOpts);
+	return dispatchPool(buildPoolTask('transform', xml, payload, [JSON.stringify(template)]), payload.poolOpts);
 }
 
 /**
