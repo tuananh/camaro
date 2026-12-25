@@ -75,11 +75,12 @@ console.log(result)
 
 ## Fields of a parent element
 
-`..` goes up one level, and `ancestor::` goes up to an element with that name.
+`../` goes up one level and `../../` goes up two. `ancestor::menu` goes up to the
+`menu` element, however far that is.
 
 ```js
 const xml = `
-<menu currency="VND">
+<menu name="Lunch" currency="VND">
     <group name="Drinks"><dish>Tea</dish><dish>Coffee</dish></group>
     <group name="Soups"><dish>Phở</dish></group>
 </menu>`
@@ -87,7 +88,9 @@ const xml = `
 const result = await transform(xml, ['//dish', {
     dish: '.',
     group: '../@name',
-    currency: 'ancestor::menu/@currency'
+    count: 'count(../dish)',
+    currency: '../../@currency',
+    menu: 'ancestor::menu/@name'
 }])
 
 console.log(result)
@@ -95,9 +98,9 @@ console.log(result)
 
 ```js
 [
-  { dish: 'Tea', group: 'Drinks', currency: 'VND' },
-  { dish: 'Coffee', group: 'Drinks', currency: 'VND' },
-  { dish: 'Phở', group: 'Soups', currency: 'VND' }
+  { dish: 'Tea', group: 'Drinks', count: 2, currency: 'VND', menu: 'Lunch' },
+  { dish: 'Coffee', group: 'Drinks', count: 2, currency: 'VND', menu: 'Lunch' },
+  { dish: 'Phở', group: 'Soups', count: 1, currency: 'VND', menu: 'Lunch' }
 ]
 ```
 

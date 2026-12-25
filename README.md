@@ -97,6 +97,10 @@ A template has the same shape as the output you want:
 
 The top level of a template must be an object or an array.
 
+Inside an array, `../` goes up to the parent, so each item can also have fields
+from outside it: `../@id` is an attribute of the parent, and `../../name` is two
+levels up. See [an example](examples/README.md#fields-of-a-parent-element).
+
 ### Functions
 
 Expressions are XPath 1.0 with more functions, and give a string unless they
