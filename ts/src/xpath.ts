@@ -192,44 +192,73 @@ const AXES = new Set<Axis>([
 
 const NODE_TEST_FUNCTIONS = new Set(["node", "text", "comment", "processing-instruction"]);
 
-/** Function name -> [minimum, maximum] argument count. Unknown functions and
- * wrong arities make the whole XPath expression invalid, like pugixml. */
-const FUNCTION_ARITY: Record<string, [number, number]> = {
-	last: [0, 0],
-	position: [0, 0],
-	count: [1, 1],
-	id: [1, 1],
-	"local-name": [0, 1],
-	"namespace-uri": [0, 1],
-	name: [0, 1],
-	string: [0, 1],
-	concat: [2, Number.POSITIVE_INFINITY],
-	"starts-with": [2, 2],
-	contains: [2, 2],
-	"substring-before": [2, 2],
-	"substring-after": [2, 2],
-	substring: [2, 3],
-	"string-length": [0, 1],
-	"normalize-space": [0, 1],
-	translate: [3, 3],
-	boolean: [1, 1],
-	not: [1, 1],
-	true: [0, 0],
-	false: [0, 0],
-	lang: [1, 1],
-	number: [0, 1],
-	sum: [1, 1],
-	floor: [1, 1],
-	ceiling: [1, 1],
-	round: [1, 1],
-	"string-join": [1, 2],
-	raw: [0, 1],
-	"upper-case": [1, 1],
-	"lower-case": [1, 1],
-	"title-case": [1, 1],
-	"camel-case": [1, 1],
-	"snake-case": [1, 1],
-};
+interface FunctionSignature {
+	/** The minimum and maximum number of arguments. */
+	arity: [number, number];
+	result: "string" | "number" | "boolean" | "node-set";
+	/** Whether the first argument has to be a node-set. */
+	nodeSet?: boolean;
+}
+
+/** Unknown functions and wrong arguments make the whole XPath expression invalid, like pugixml. */
+export const FUNCTIONS = new Map<string, FunctionSignature>([
+	["last", { arity: [0, 0], result: "number" }],
+	["position", { arity: [0, 0], result: "number" }],
+	["count", { arity: [1, 1], result: "number", nodeSet: true }],
+	["id", { arity: [1, 1], result: "node-set" }],
+	["local-name", { arity: [0, 1], result: "string", nodeSet: true }],
+	["namespace-uri", { arity: [0, 1], result: "string", nodeSet: true }],
+	["name", { arity: [0, 1], result: "string", nodeSet: true }],
+	["string", { arity: [0, 1], result: "string" }],
+	["concat", { arity: [2, Number.POSITIVE_INFINITY], result: "string" }],
+	["starts-with", { arity: [2, 2], result: "boolean" }],
+	["contains", { arity: [2, 2], result: "boolean" }],
+	["substring-before", { arity: [2, 2], result: "string" }],
+	["substring-after", { arity: [2, 2], result: "string" }],
+	["substring", { arity: [2, 3], result: "string" }],
+	["string-length", { arity: [0, 1], result: "number" }],
+	["normalize-space", { arity: [0, 1], result: "string" }],
+	["translate", { arity: [3, 3], result: "string" }],
+	["boolean", { arity: [1, 1], result: "boolean" }],
+	["not", { arity: [1, 1], result: "boolean" }],
+	["true", { arity: [0, 0], result: "boolean" }],
+	["false", { arity: [0, 0], result: "boolean" }],
+	["lang", { arity: [1, 1], result: "boolean" }],
+	["number", { arity: [0, 1], result: "number" }],
+	["sum", { arity: [1, 1], result: "number", nodeSet: true }],
+	["floor", { arity: [1, 1], result: "number" }],
+	["ceiling", { arity: [1, 1], result: "number" }],
+	["round", { arity: [1, 2], result: "number" }],
+	["string-join", { arity: [1, 2], result: "string", nodeSet: true }],
+	["raw", { arity: [0, 1], result: "string", nodeSet: true }],
+	["upper-case", { arity: [1, 1], result: "string" }],
+	["lower-case", { arity: [1, 1], result: "string" }],
+	["title-case", { arity: [1, 1], result: "string" }],
+	["camel-case", { arity: [1, 1], result: "string" }],
+	["snake-case", { arity: [1, 1], result: "string" }],
+	["ends-with", { arity: [2, 2], result: "boolean" }],
+	["exists", { arity: [1, 1], result: "boolean", nodeSet: true }],
+	["empty", { arity: [1, 1], result: "boolean", nodeSet: true }],
+	["abs", { arity: [1, 1], result: "number" }],
+	["min", { arity: [1, 1], result: "number", nodeSet: true }],
+	["max", { arity: [1, 1], result: "number", nodeSet: true }],
+	["avg", { arity: [1, 1], result: "number", nodeSet: true }],
+	["distinct-values", { arity: [1, 1], result: "node-set", nodeSet: true }],
+]);
+
+function isNodeSet(expression: Expression): boolean {
+	switch (expression.type) {
+		case "path":
+		case "filter":
+			return true;
+		case "binary":
+			return expression.operator === "|";
+		case "function":
+			return FUNCTIONS.get(expression.name)?.result === "node-set";
+		default:
+			return false;
+	}
+}
 
 class Parser {
 	private readonly tokens: Token[];
@@ -593,8 +622,13 @@ class Parser {
 				}
 			}
 			if (!this.expectOperator(")")) return null;
-			const arity = FUNCTION_ARITY[name];
-			if (!arity || args.length < arity[0] || args.length > arity[1]) {
+			const signature = FUNCTIONS.get(name);
+			if (
+				!signature ||
+				args.length < signature.arity[0] ||
+				args.length > signature.arity[1] ||
+				(signature.nodeSet && args.length > 0 && !isNodeSet(args[0]))
+			) {
 				this.valid = false;
 				return null;
 			}
@@ -604,6 +638,13 @@ class Parser {
 		this.valid = false;
 		return null;
 	}
+}
+
+const BOOLEAN_OPERATORS = new Set(["=", "!=", "<", "<=", ">", ">=", "and", "or"]);
+
+/** Whether an expression is a comparison, `and` or `or`, whose result is a boolean. */
+export function isComparison(expression: Expression): boolean {
+	return expression.type === "binary" && BOOLEAN_OPERATORS.has(expression.operator);
 }
 
 export function parseXPath(source: string): Expression | null {
@@ -678,6 +719,45 @@ export function numberToString(value: number): string {
 	}
 
 	return result;
+}
+
+/**
+ * Rounds to a number of decimals, or to tens, hundreds and so on if it is
+ * negative; ties go towards +Infinity. This works on the decimal digits that
+ * string() gives, so that 1.005 gives 1.01 with 2 decimals.
+ */
+function roundToPrecision(value: number, precision: number): number {
+	if (Number.isNaN(precision)) return precision;
+	if (value === 0 || !Number.isFinite(value)) return value;
+
+	// No number has digits outside of this range.
+	if (precision > 400) return value;
+	if (precision < -400) return value < 0 ? -0 : 0;
+
+	let decimals = Math.floor(precision + 0.5);
+	const [mantissa, exponent] = Math.abs(value).toExponential(15).split("e");
+	const digits = mantissa.replace(".", "").replace(/0+$/, "");
+
+	let keep = Number(exponent) + 1 + decimals;
+	if (keep >= digits.length) {
+		// Nothing to round, but shorter numbers still lose the digits that
+		// string() hides, as in 0.1 + 0.2.
+		if (digits.length > 15) return value;
+		decimals -= keep - digits.length;
+		keep = digits.length;
+	}
+
+	let result = 0;
+	if (keep >= 0) {
+		result = Number(digits.slice(0, keep));
+		// There are no trailing zeros, so a tie is a 5 at the end.
+		const rest = digits.slice(keep);
+		if (value > 0 ? rest >= "5" : rest > "5") result += 1;
+	}
+
+	// Parse the scaled number, since a multiplication would add an error.
+	result = Number(`${result}e${-decimals}`);
+	return value < 0 ? -result : result;
 }
 
 function toBoolean(value: XPathValue): boolean {
@@ -998,6 +1078,17 @@ function applyStep(items: XPathItem[], step: Step, context: XPathContext): XPath
 	return dedupe(result).sort((a, b) => a.order - b.order);
 }
 
+/** Keep the first item of every distinct string value; items are in document order. */
+function distinctValues(items: XPathItem[]): XPathItem[] {
+	const values = new Set<string>();
+	return items.filter((item) => {
+		const value = itemStringValue(item);
+		if (values.has(value)) return false;
+		values.add(value);
+		return true;
+	});
+}
+
 function evalNodeSet(expression: Expression, context: XPathContext): XPathItem[] {
 	switch (expression.type) {
 		case "path": {
@@ -1026,6 +1117,11 @@ function evalNodeSet(expression: Expression, context: XPathContext): XPathItem[]
 				return dedupe([...left, ...right]).sort((a, b) => a.order - b.order);
 			}
 			return [];
+
+		case "function":
+			return expression.name === "distinct-values"
+				? distinctValues(evalNodeSet(expression.args[0], context))
+				: [];
 	}
 
 	return [];
@@ -1160,14 +1256,7 @@ function evalExpression(
 					toBoolean(evalExpression(expression.right, context, rootContext))
 				);
 			}
-			if (
-				expression.operator === "=" ||
-				expression.operator === "!=" ||
-				expression.operator === "<" ||
-				expression.operator === ">" ||
-				expression.operator === "<=" ||
-				expression.operator === ">="
-			) {
+			if (isComparison(expression)) {
 				const left = evalExpression(expression.left, context, rootContext);
 				const right = evalExpression(expression.right, context, rootContext);
 				return compareValues(expression.operator, left, right);
@@ -1191,6 +1280,39 @@ function itemName(item: XPathItem | null): string {
 	if (item.kind === "attribute") return item.attribute.name;
 	if (item.node.type === "element") return item.node.name;
 	return "";
+}
+
+/** The nearest value of an attribute on a node or its ancestors. */
+function inheritedAttribute(node: XmlNode, name: string): string | null {
+	for (let current: XmlNode | null = node; current; current = current.parent) {
+		const attribute = current.attributes.find((candidate) => candidate.name === name);
+		if (attribute) return attribute.value;
+	}
+	return null;
+}
+
+function itemNamespaceUri(item: XPathItem | null): string {
+	if (!item) return "";
+	const name = itemName(item);
+	const colon = name.indexOf(":");
+	// The default namespace does not apply to attributes.
+	if (colon === -1 && item.kind === "attribute") return "";
+
+	const declaration = colon === -1 ? "xmlns" : `xmlns:${name.slice(0, colon)}`;
+	const node = item.kind === "attribute" ? item.attribute.owner : item.node;
+	return inheritedAttribute(node, declaration) ?? "";
+}
+
+function asciiLowerCase(value: string): string {
+	return value.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+}
+
+/** Whether the nearest xml:lang is the language or a variant of it, such as en-US for en. */
+function hasLanguage(item: XPathItem, language: string): boolean {
+	if (item.kind === "attribute") return false;
+	const value = inheritedAttribute(item.node, "xml:lang");
+	if (value === null) return false;
+	return `${asciiLowerCase(value)}-`.startsWith(`${asciiLowerCase(language)}-`);
 }
 
 function itemLocalName(item: XPathItem | null): string {
@@ -1245,11 +1367,32 @@ function evalFunction(
 			return context.position;
 		case "count":
 			return argNodes(0).length;
-		case "sum": {
+		case "sum":
+		case "avg": {
+			const items = argNodes(0);
 			let total = 0;
-			for (const item of argNodes(0)) total += stringToNumber(itemStringValue(item));
-			return total;
+			for (const item of items) total += stringToNumber(itemStringValue(item));
+			return name === "avg" ? total / items.length : total;
 		}
+		case "min":
+		case "max": {
+			let result = Number.NaN;
+			for (const item of argNodes(0)) {
+				const value = stringToNumber(itemStringValue(item));
+				if (Number.isNaN(value)) return value;
+				if (Number.isNaN(result) || (name === "min" ? value < result : value > result))
+					result = value;
+			}
+			return result;
+		}
+		case "distinct-values":
+			return distinctValues(argNodes(0));
+		case "exists":
+			return argNodes(0).length > 0;
+		case "empty":
+			return argNodes(0).length === 0;
+		case "abs":
+			return Math.abs(argNumber(0));
 		case "string":
 			if (args.length === 0) return itemStringValue(context.item);
 			return argString(0);
@@ -1270,6 +1413,8 @@ function evalFunction(
 			return args.map((_, index) => argString(index)).join("");
 		case "starts-with":
 			return argString(0).startsWith(argString(1));
+		case "ends-with":
+			return argString(0).endsWith(argString(1));
 		case "contains":
 			return argString(0).includes(argString(1));
 		case "substring-before": {
@@ -1304,14 +1449,15 @@ function evalFunction(
 		case "local-name":
 			return itemLocalName(args.length === 0 ? context.item : firstNode(argNodes(0)));
 		case "namespace-uri":
-			return "";
+			return itemNamespaceUri(args.length === 0 ? context.item : firstNode(argNodes(0)));
 		case "lang":
-			return false;
+			return hasLanguage(context.item, argString(0));
 		case "floor":
 			return Math.floor(argNumber(0));
 		case "ceiling":
 			return Math.ceil(argNumber(0));
 		case "round":
+			if (args.length > 1) return roundToPrecision(argNumber(0), argNumber(1));
 			// XPath 1.0 round(): floor(x + 0.5), including negatives.
 			return Math.floor(argNumber(0) + 0.5);
 		case "string-join": {

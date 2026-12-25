@@ -55,6 +55,11 @@ struct TemplateItem
 	TemplateItem* next;
 };
 
+namespace pugi
+{
+class xpath_query;
+}
+
 struct PathSegment
 {
 	size_t start;
@@ -100,6 +105,8 @@ struct TemplateValue
 	bool fast_boolean;
 	const wchar_t* boolean_left;
 	const wchar_t* boolean_right;
+	/** Set on first use; the query belongs to the same template entry as this value. */
+	mutable pugi::xpath_query* query;
 };
 
 camaro_status parseTemplate(CamaroArena& arena, camaro_bytes input, TemplateValue*& value);

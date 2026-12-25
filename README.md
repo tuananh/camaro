@@ -97,47 +97,26 @@ A template has the same shape as the output you want:
 
 The top level of a template must be an object or an array.
 
-Values are strings unless you convert them:
+Inside an array, `../` goes up to the parent, so each item can also have fields
+from outside it: `../@id` is an attribute of the parent, and `../../name` is two
+levels up. See [an example](examples/README.md#fields-of-a-parent-element).
+
+### Functions
+
+Expressions are XPath 1.0 with more functions, and give a string unless they
+start with a function that gives another type. The most useful ones:
 
 | Expression | Result |
 | :--- | :--- |
 | `number(price)` | A number, or `NaN` if there is no matching node or its text is not a number |
-| `count(//item)`, `sum(//price)`, `floor(price)`, `ceiling(price)` | A number |
 | `boolean(active = "true")` | `true` or `false` |
+| `count(//item)`, `sum(//price)`, `max(//price)` | A number |
+| `string-join(//tag, ", ")` | The text of all matching nodes, joined |
+| `['distinct-values(//tag)', '.']` | Every distinct text |
 
-`boolean(active)` only tells whether the node exists, so compare the text as
-above to read a flag.
-
-### String functions
-
-Expressions are XPath 1.0. camaro adds these functions:
-
-| Function | Example | Result |
-| :--- | :--- | :--- |
-| `lower-case(s)` | `lower-case("Đà Nẵng")` | `đà nẵng` |
-| `upper-case(s)` | `upper-case("Đà Nẵng")` | `ĐÀ NẴNG` |
-| `title-case(s)` | `title-case("hello world")` | `Hello World` |
-| `camel-case(s)` | `camel-case("hello world 2")` | `helloWorld2` |
-| `snake-case(s)` | `snake-case("Hello World 2")` | `hello_world_2` |
-| `string-join(nodes, separator)` | `string-join(//tag, ", ")` | The text of all matching nodes, joined |
-| `raw(node)` | `raw(//item)` | The XML of the first matching node |
-
-### Namespaces
-
-Use the prefix as it is written in the document, or match on the local name to
-ignore it:
-
-```js
-const feed = '<s:feed xmlns:s="urn:example"><s:title>News</s:title></s:feed>'
-
-console.log(await transform(feed, {
-    withPrefix: 's:feed/s:title',
-    anyPrefix: '//*[local-name() = "title"]'
-}))
-// { withPrefix: 'News', anyPrefix: 'News' }
-```
-
-There are more examples in [examples](examples/) and in this
+[FUNCTIONS.md](FUNCTIONS.md) lists all of them, with result types and common
+mistakes. [examples](examples/README.md) has templates for lists, conditions,
+totals, default values, namespaces and more. There is also a
 [blog post](https://mdleom.com/blog/2020/01/20/how-to-use-camaro-xml/) by Ming
 Di Leom.
 

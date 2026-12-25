@@ -16,6 +16,8 @@ import {
 	evaluateNumber,
 	evaluateString,
 	Expression,
+	FUNCTIONS,
+	isComparison,
 	itemStringValue,
 	parseXPath,
 	stringToNumber,
@@ -40,9 +42,13 @@ export interface TemplateArray {
 	items: TemplateNode[];
 }
 
+type ScalarReturnType = "string" | "number" | "boolean";
+
 export interface TemplateString {
 	kind: "string";
 	value: string;
+	/** Set on first use. */
+	returnType?: ScalarReturnType;
 }
 
 export interface EvaluationResult {
@@ -96,7 +102,7 @@ function evaluateValue(template: TemplateNode, context: XPathContext): Evaluatio
 
 	if (template.kind === "array") return evaluateArray(template, context);
 
-	return { valid: true, value: evaluateScalar(template.value, context) };
+	return { valid: true, value: evaluateScalar(template, context) };
 }
 
 function evaluateArray(template: TemplateArray, context: XPathContext): EvaluationResult {
@@ -118,7 +124,7 @@ function evaluateArray(template: TemplateArray, context: XPathContext): Evaluati
 			if (!result.valid) return INVALID;
 			output.push(result.value);
 		} else if (inner.kind === "string") {
-			output.push(evaluateScalar(inner.value, itemContext));
+			output.push(evaluateScalar(inner, itemContext));
 		}
 		// An array nested directly inside an array is accepted by the parser but
 		// contributes no item, matching writeArrayItem() in the C++ core.
@@ -288,22 +294,15 @@ function evaluateArrayPath(path: string, context: XPathContext): XPathItem[] {
 	return evaluateNodeSet(parsed, context);
 }
 
-type ScalarReturnType = "string" | "number" | "boolean";
-
+/** The type of the result, which is decided by the function that the expression starts with. */
 function returnType(path: string): ScalarReturnType {
-	if (
-		path.startsWith("count(") ||
-		path.startsWith("ceiling(") ||
-		path.startsWith("floor(") ||
-		path.startsWith("round(") ||
-		path.startsWith("sum(")
-	) {
-		return "number";
-	}
+	const result = FUNCTIONS.get(path.slice(0, Math.max(path.indexOf("("), 0)))?.result;
+	if (result === "boolean") return "boolean";
+	if (result !== "number") return "string";
 
-	if (path.startsWith("number(") && path.length >= 9 && path.endsWith(")")) return "number";
-	if (path.startsWith("boolean(") && path.length >= 10 && path.endsWith(")")) return "boolean";
-	return "string";
+	// `count(a) > 1` starts with a number function, but the whole expression is a boolean.
+	const parsed = expression(path);
+	return parsed && isComparison(parsed) ? "boolean" : "number";
 }
 
 function evaluateNumberScalar(path: string, context: XPathContext): number {
@@ -337,7 +336,10 @@ export function parseNameEqualsText(inner: string): { name: string; text: string
 }
 
 function evaluateBooleanScalar(path: string, context: XPathContext): boolean {
-	const bare = parseNameEqualsText(path.slice(8, -1));
+	const bare =
+		path.startsWith("boolean(") && path.endsWith(")")
+			? parseNameEqualsText(path.slice(8, -1))
+			: null;
 	if (bare && (bare.text === "true" || bare.text === "false"))
 		path = `boolean(${bare.name} = "${bare.text}")`;
 
@@ -357,10 +359,11 @@ function evaluateStringScalar(path: string, context: XPathContext): string {
 	return evaluateString(parsed, context);
 }
 
-function evaluateScalar(path: string, context: XPathContext): unknown {
+function evaluateScalar(template: TemplateString, context: XPathContext): unknown {
+	const path = template.value;
 	if (path.length === 0) return "";
 
-	const type = returnType(path);
+	const type = (template.returnType ??= returnType(path));
 	if (type === "number") return evaluateNumberScalar(path, context);
 	if (type === "boolean") return evaluateBooleanScalar(path, context);
 	return evaluateStringScalar(path, context);

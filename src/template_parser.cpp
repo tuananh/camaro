@@ -88,6 +88,21 @@ bool StringView::startsWith(const char* value) const
 namespace
 {
 
+/** Expressions that start with one of these give a number. */
+static const char* const kNumberFunctions[] = {"number(", "count(", "ceiling(", "floor(", "round(", "sum(", "abs(", "min(", "max(", "avg(", "string-length(", "position(", "last("};
+
+/** Expressions that start with one of these give a boolean. */
+static const char* const kBooleanFunctions[] = {"boolean(", "not(", "true(", "false(", "contains(", "starts-with(", "ends-with(", "lang(", "exists(", "empty("};
+
+static bool startsWithAny(StringView path, const char* const* prefixes, size_t count)
+{
+	for (size_t i = 0; i < count; ++i)
+		if (path.startsWith(prefixes[i]))
+			return true;
+
+	return false;
+}
+
 /** Child steps and an optional final attribute, with names that XPath would not read as numbers or operators. */
 static bool isSimpleNavPath(StringView path)
 {
@@ -591,8 +606,10 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 		value.simple_nav_path = valid;
 	}
 
-	if (path.startsWith("count(") || path.startsWith("ceiling(") || path.startsWith("floor(") || path.startsWith("round(") || path.startsWith("sum("))
+	if (startsWithAny(path, kNumberFunctions, sizeof(kNumberFunctions) / sizeof(kNumberFunctions[0])))
 		value.return_type = TemplateValue::kReturnNumber;
+	else if (startsWithAny(path, kBooleanFunctions, sizeof(kBooleanFunctions) / sizeof(kBooleanFunctions[0])))
+		value.return_type = TemplateValue::kReturnBoolean;
 
 	if (path.size >= 3 && path.data[0] == '/' && path.data[1] == '/' && findCharacter(path, '/', 2) == path.size)
 	{
@@ -609,7 +626,6 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 
 	if (path.startsWith("number(") && path.size >= 9 && path.data[path.size - 1] == ')')
 	{
-		value.return_type = TemplateValue::kReturnNumber;
 		value.number_path.data = path.data + 7;
 		value.number_path.size = path.size - 8;
 		value.fast_number = isSimpleNavPath(value.number_path);
@@ -627,7 +643,6 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 	if (!path.startsWith("boolean(") || path.size < 10 || path.data[path.size - 1] != ')')
 		return CAMARO_STATUS_OK;
 
-	value.return_type = TemplateValue::kReturnBoolean;
 	StringView inner = {path.data + 8, path.size - 9};
 	size_t equal = findCharacter(inner, '=', 0);
 	if (equal == inner.size)
