@@ -124,3 +124,5 @@ left, compares the text of `active` with `true`. In 6.5.0 it was always `false`.
 - Infinite numbers no longer break the result.
 - `string-join()` joins the nodes in document order, and `string-join()` and
   `raw()` no longer read freed memory.
+- In camaro-ts, `namespace-uri()` and `lang()` work like in camaro. They always
+  gave `''` and `false`.

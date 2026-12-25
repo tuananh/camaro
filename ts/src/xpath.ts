@@ -1261,6 +1261,39 @@ function itemName(item: XPathItem | null): string {
 	return "";
 }
 
+/** The nearest value of an attribute on a node or its ancestors. */
+function inheritedAttribute(node: XmlNode, name: string): string | null {
+	for (let current: XmlNode | null = node; current; current = current.parent) {
+		const attribute = current.attributes.find((candidate) => candidate.name === name);
+		if (attribute) return attribute.value;
+	}
+	return null;
+}
+
+function itemNamespaceUri(item: XPathItem | null): string {
+	if (!item) return "";
+	const name = itemName(item);
+	const colon = name.indexOf(":");
+	// The default namespace does not apply to attributes.
+	if (colon === -1 && item.kind === "attribute") return "";
+
+	const declaration = colon === -1 ? "xmlns" : `xmlns:${name.slice(0, colon)}`;
+	const node = item.kind === "attribute" ? item.attribute.owner : item.node;
+	return inheritedAttribute(node, declaration) ?? "";
+}
+
+function asciiLowerCase(value: string): string {
+	return value.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+}
+
+/** Whether the nearest xml:lang is the language or a variant of it, such as en-US for en. */
+function hasLanguage(item: XPathItem, language: string): boolean {
+	if (item.kind === "attribute") return false;
+	const value = inheritedAttribute(item.node, "xml:lang");
+	if (value === null) return false;
+	return `${asciiLowerCase(value)}-`.startsWith(`${asciiLowerCase(language)}-`);
+}
+
 function itemLocalName(item: XPathItem | null): string {
 	const name = itemName(item);
 	const colon = name.indexOf(":");
@@ -1397,9 +1430,9 @@ function evalFunction(
 		case "local-name":
 			return itemLocalName(args.length === 0 ? context.item : firstNode(argNodes(0)));
 		case "namespace-uri":
-			return "";
+			return itemNamespaceUri(args.length === 0 ? context.item : firstNode(argNodes(0)));
 		case "lang":
-			return false;
+			return hasLanguage(context.item, argString(0));
 		case "floor":
 			return Math.floor(argNumber(0));
 		case "ceiling":
