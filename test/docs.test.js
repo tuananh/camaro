@@ -4,7 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const camaro = require("../");
 
-const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf-8");
+// Git may check the files out with CRLF on Windows.
+const read = (file) =>
+	fs.readFileSync(path.join(__dirname, "..", file), "utf-8").replaceAll("\r\n", "\n");
 const evaluate = (code) => new Function(`return (${code})`)();
 const AsyncFunction = (async () => {}).constructor;
 
