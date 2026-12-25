@@ -103,12 +103,16 @@ Values are strings unless you convert them:
 | :--- | :--- |
 | `number(price)` | A number, or `NaN` if there is no matching node or its text is not a number |
 | `count(//item)`, `sum(//price)`, `floor(price)`, `ceiling(price)` | A number |
+| `min(//price)`, `max(//price)`, `avg(//price)`, `abs(change)` | A number |
+| `round(price)`, `string-length(name)` | A number |
 | `boolean(active = "true")` | `true` or `false` |
+| `exists(//item)`, `empty(//item)`, `not(//item)` | `true` or `false` |
+| `contains(name, "a")`, `starts-with(name, "a")`, `ends-with(name, "a")` | `true` or `false` |
 
 `boolean(active)` only tells whether the node exists, so compare the text as
 above to read a flag.
 
-### String functions
+### Functions
 
 Expressions are XPath 1.0. camaro adds these functions:
 
@@ -119,8 +123,13 @@ Expressions are XPath 1.0. camaro adds these functions:
 | `title-case(s)` | `title-case("hello world")` | `Hello World` |
 | `camel-case(s)` | `camel-case("hello world 2")` | `helloWorld2` |
 | `snake-case(s)` | `snake-case("Hello World 2")` | `hello_world_2` |
+| `ends-with(s, suffix)` | `ends-with("report.xml", ".xml")` | `true` |
 | `string-join(nodes, separator)` | `string-join(//tag, ", ")` | The text of all matching nodes, joined |
 | `raw(node)` | `raw(//item)` | The XML of the first matching node |
+| `exists(nodes)` | `exists(//item)` | `true` if any node matches, even an empty one |
+| `empty(nodes)` | `empty(//item)` | `true` if no node matches |
+| `min(nodes)`, `max(nodes)`, `avg(nodes)` | `max(//price)` | The lowest, highest or average number, or `NaN` if there are no nodes or one is not a number |
+| `abs(n)` | `abs(-3.5)` | `3.5` |
 
 ### Namespaces
 

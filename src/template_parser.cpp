@@ -88,6 +88,21 @@ bool StringView::startsWith(const char* value) const
 namespace
 {
 
+/** Expressions that start with one of these give a number; number() is handled on its own. */
+static const char* const kNumberFunctions[] = {"count(", "ceiling(", "floor(", "round(", "sum(", "abs(", "min(", "max(", "avg(", "string-length("};
+
+/** Expressions that start with one of these give a boolean; boolean() is handled on its own. */
+static const char* const kBooleanFunctions[] = {"not(", "true(", "false(", "contains(", "starts-with(", "ends-with(", "lang(", "exists(", "empty("};
+
+static bool startsWithAny(StringView path, const char* const* prefixes, size_t count)
+{
+	for (size_t i = 0; i < count; ++i)
+		if (path.startsWith(prefixes[i]))
+			return true;
+
+	return false;
+}
+
 /** Child steps and an optional final attribute, with names that XPath would not read as numbers or operators. */
 static bool isSimpleNavPath(StringView path)
 {
@@ -591,8 +606,10 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 		value.simple_nav_path = valid;
 	}
 
-	if (path.startsWith("count(") || path.startsWith("ceiling(") || path.startsWith("floor(") || path.startsWith("round(") || path.startsWith("sum("))
+	if (startsWithAny(path, kNumberFunctions, sizeof(kNumberFunctions) / sizeof(kNumberFunctions[0])))
 		value.return_type = TemplateValue::kReturnNumber;
+	else if (startsWithAny(path, kBooleanFunctions, sizeof(kBooleanFunctions) / sizeof(kBooleanFunctions[0])))
+		value.return_type = TemplateValue::kReturnBoolean;
 
 	if (path.size >= 3 && path.data[0] == '/' && path.data[1] == '/' && findCharacter(path, '/', 2) == path.size)
 	{

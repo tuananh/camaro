@@ -46,9 +46,10 @@ pugixml rejects are accepted. Well-formed documents produce identical output.
 ## Layout
 
 - `src/xml.ts` — XML parser, `toJson` conversion and pugixml-compatible printer.
-- `src/xpath.ts` — XPath 1.0 tokenizer/parser/evaluator plus camaro's custom
-  `title-case`, `camel-case`, `snake-case`, `upper-case`, `lower-case`,
-  `string-join` and `raw` functions.
+- `src/xpath.ts` — XPath 1.0 tokenizer/parser/evaluator plus the XPath 2.0
+  functions `upper-case`, `lower-case`, `ends-with`, `string-join`, `exists`,
+  `empty`, `abs`, `min`, `max` and `avg`, and camaro's own `title-case`,
+  `camel-case`, `snake-case` and `raw`.
 - `src/template.ts` — camaro template parsing/evaluation, including the
   simple-navigation fast paths used by the native implementation.
 - `src/stream.ts` — template-aware streaming transform used for simple templates.

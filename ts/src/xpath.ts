@@ -229,7 +229,31 @@ const FUNCTION_ARITY: Record<string, [number, number]> = {
 	"title-case": [1, 1],
 	"camel-case": [1, 1],
 	"snake-case": [1, 1],
+	"ends-with": [2, 2],
+	exists: [1, 1],
+	empty: [1, 1],
+	abs: [1, 1],
+	min: [1, 1],
+	max: [1, 1],
+	avg: [1, 1],
 };
+
+/** Functions that make the expression invalid when their argument is not a node-set. */
+const NODE_SET_FUNCTIONS = new Set(["exists", "empty", "min", "max", "avg"]);
+
+function isNodeSet(expression: Expression): boolean {
+	switch (expression.type) {
+		case "path":
+		case "filter":
+			return true;
+		case "binary":
+			return expression.operator === "|";
+		case "function":
+			return expression.name === "id";
+		default:
+			return false;
+	}
+}
 
 class Parser {
 	private readonly tokens: Token[];
@@ -595,6 +619,10 @@ class Parser {
 			if (!this.expectOperator(")")) return null;
 			const arity = FUNCTION_ARITY[name];
 			if (!arity || args.length < arity[0] || args.length > arity[1]) {
+				this.valid = false;
+				return null;
+			}
+			if (NODE_SET_FUNCTIONS.has(name) && !isNodeSet(args[0])) {
 				this.valid = false;
 				return null;
 			}
@@ -1250,6 +1278,27 @@ function evalFunction(
 			for (const item of argNodes(0)) total += stringToNumber(itemStringValue(item));
 			return total;
 		}
+		case "min":
+		case "max":
+		case "avg": {
+			const items = argNodes(0);
+			let result = Number.NaN;
+			let total = 0;
+			for (const [index, item] of items.entries()) {
+				const value = stringToNumber(itemStringValue(item));
+				if (Number.isNaN(value)) return value;
+				total += value;
+				if (index === 0 || (name === "min" ? value < result : value > result))
+					result = value;
+			}
+			return name === "avg" ? total / items.length : result;
+		}
+		case "exists":
+			return argNodes(0).length > 0;
+		case "empty":
+			return argNodes(0).length === 0;
+		case "abs":
+			return Math.abs(argNumber(0));
 		case "string":
 			if (args.length === 0) return itemStringValue(context.item);
 			return argString(0);
@@ -1270,6 +1319,8 @@ function evalFunction(
 			return args.map((_, index) => argString(index)).join("");
 		case "starts-with":
 			return argString(0).startsWith(argString(1));
+		case "ends-with":
+			return argString(0).endsWith(argString(1));
 		case "contains":
 			return argString(0).includes(argString(1));
 		case "substring-before": {

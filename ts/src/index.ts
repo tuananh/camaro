@@ -16,25 +16,38 @@ type Mapped<T> = T extends readonly []
 	? []
 	: T extends ""
 		? ""
-		: T extends `boolean(${string}`
+		: T extends
+					| `boolean(${string}`
+					| `not(${string}`
+					| `true(${string}`
+					| `false(${string}`
+					| `contains(${string}`
+					| `starts-with(${string}`
+					| `ends-with(${string}`
+					| `lang(${string}`
+					| `exists(${string}`
+					| `empty(${string}`
 			? boolean
-			: T extends `count(${string}`
+			: T extends
+						| `count(${string}`
+						| `ceiling(${string}`
+						| `floor(${string}`
+						| `number(${string}`
+						| `round(${string}`
+						| `sum(${string}`
+						| `abs(${string}`
+						| `min(${string}`
+						| `max(${string}`
+						| `avg(${string}`
+						| `string-length(${string}`
 				? number
-				: T extends `ceiling(${string}`
-					? number
-					: T extends `floor(${string}`
-						? number
-						: T extends `number(${string}`
-							? number
-							: T extends `sum(${string}`
-								? number
-								: T extends string
-									? string
-									: T extends readonly [string, infer X]
-										? X extends Readonly<Record<string, any>>
-											? Transformed<X>[]
-											: Mapped<X>[]
-										: never;
+				: T extends string
+					? string
+					: T extends readonly [string, infer X]
+						? X extends Readonly<Record<string, any>>
+							? Transformed<X>[]
+							: Mapped<X>[]
+						: never;
 
 export type Transformed<T extends Record<string, any>> = {
 	[K in keyof T]: Mapped<T[K]>;

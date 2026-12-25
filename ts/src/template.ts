@@ -290,18 +290,14 @@ function evaluateArrayPath(path: string, context: XPathContext): XPathItem[] {
 
 type ScalarReturnType = "string" | "number" | "boolean";
 
-function returnType(path: string): ScalarReturnType {
-	if (
-		path.startsWith("count(") ||
-		path.startsWith("ceiling(") ||
-		path.startsWith("floor(") ||
-		path.startsWith("round(") ||
-		path.startsWith("sum(")
-	) {
-		return "number";
-	}
+// Expressions that start with one of these give a number or a boolean.
+const NUMBER_FUNCTION = /^(?:count|ceiling|floor|round|sum|abs|min|max|avg|string-length)\(/;
+const BOOLEAN_FUNCTION = /^(?:not|true|false|contains|starts-with|ends-with|lang|exists|empty)\(/;
 
+function returnType(path: string): ScalarReturnType {
+	if (NUMBER_FUNCTION.test(path)) return "number";
 	if (path.startsWith("number(") && path.length >= 9 && path.endsWith(")")) return "number";
+	if (BOOLEAN_FUNCTION.test(path)) return "boolean";
 	if (path.startsWith("boolean(") && path.length >= 10 && path.endsWith(")")) return "boolean";
 	return "string";
 }
@@ -337,7 +333,7 @@ export function parseNameEqualsText(inner: string): { name: string; text: string
 }
 
 function evaluateBooleanScalar(path: string, context: XPathContext): boolean {
-	const bare = parseNameEqualsText(path.slice(8, -1));
+	const bare = path.startsWith("boolean(") ? parseNameEqualsText(path.slice(8, -1)) : null;
 	if (bare && (bare.text === "true" || bare.text === "false"))
 		path = `boolean(${bare.name} = "${bare.text}")`;
 

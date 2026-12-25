@@ -70,7 +70,7 @@
 		"node": ">= 20.x"
 	},
 	"napa": {
-		"pugixml": "tuananh/pugixml#09446ec49e527be7b61ca3bc755ddfec0a524872"
+		"pugixml": "tuananh/pugixml#5e49eb63209e45c2dcffdfa1f0919565fc1caaaa"
 	},
 	"napa-config": {
 		"cache": false
