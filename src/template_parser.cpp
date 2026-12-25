@@ -89,7 +89,7 @@ namespace
 {
 
 /** Expressions that start with one of these give a number; number() is handled on its own. */
-static const char* const kNumberFunctions[] = {"count(", "ceiling(", "floor(", "round(", "sum(", "abs(", "min(", "max(", "avg(", "string-length("};
+static const char* const kNumberFunctions[] = {"count(", "ceiling(", "floor(", "round(", "sum(", "abs(", "min(", "max(", "avg(", "string-length(", "position(", "last("};
 
 /** Expressions that start with one of these give a boolean; boolean() is handled on its own. */
 static const char* const kBooleanFunctions[] = {"not(", "true(", "false(", "contains(", "starts-with(", "ends-with(", "lang(", "exists(", "empty("};

@@ -291,7 +291,8 @@ function evaluateArrayPath(path: string, context: XPathContext): XPathItem[] {
 type ScalarReturnType = "string" | "number" | "boolean";
 
 // Expressions that start with one of these give a number or a boolean.
-const NUMBER_FUNCTION = /^(?:count|ceiling|floor|round|sum|abs|min|max|avg|string-length)\(/;
+const NUMBER_FUNCTION =
+	/^(?:count|ceiling|floor|round|sum|abs|min|max|avg|string-length|position|last)\(/;
 const BOOLEAN_FUNCTION = /^(?:not|true|false|contains|starts-with|ends-with|lang|exists|empty)\(/;
 
 function returnType(path: string): ScalarReturnType {

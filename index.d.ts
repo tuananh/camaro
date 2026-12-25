@@ -26,6 +26,8 @@ type Mapped<T> = T extends readonly []
 						| `max(${string}`
 						| `avg(${string}`
 						| `string-length(${string}`
+						| `position(${string}`
+						| `last(${string}`
 				? number
 				: T extends string
 					? string

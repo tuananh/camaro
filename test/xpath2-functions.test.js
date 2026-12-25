@@ -78,6 +78,58 @@ t.test("abs(), min(), max() and avg() give numbers", async (t) => {
 	t.end();
 });
 
+t.test("distinct-values() keeps the first node of every value", async (t) => {
+	const tags = `<r><t k="x">b</t><t k="y">a</t><t k="x">b</t>
+		<g><t k="z">a<i>c</i></t><t>ac</t><t/><t/></g><g><t>a</t></g></r>`;
+	const result = await transform(tags, {
+		siblings: ["distinct-values(r/t)", "."],
+		all: ["distinct-values(//t)", "string(.)"],
+		attributes: ["distinct-values(//@k)", "string(.)"],
+		objects: ["distinct-values(r/t)", { text: ".", key: "@k" }],
+		inItems: ["r/g", { tags: ["distinct-values(t)", "string(.)"] }],
+		union: ["distinct-values(r/g/t | r/t)", "string(.)"],
+		none: ["distinct-values(r/missing)", "."],
+		invalid: ["distinct-values('a')", "."],
+		first: "distinct-values(//t)",
+		second: "string(distinct-values(//t)[2])",
+		child: "string(distinct-values(//t)/i)",
+		joined: "string-join(distinct-values(r/t), ', ')",
+		count: "count(distinct-values(//t))",
+		exists: "exists(distinct-values(r/missing))",
+	});
+	t.deepEqual(result, {
+		siblings: ["b", "a"],
+		all: ["b", "a", "ac", ""],
+		attributes: ["x", "y", "z"],
+		objects: [
+			{ text: "b", key: "x" },
+			{ text: "a", key: "y" },
+		],
+		inItems: [{ tags: ["ac", ""] }, { tags: ["a"] }],
+		union: ["b", "a", "ac", ""],
+		none: [],
+		invalid: [],
+		first: "b",
+		second: "a",
+		child: "c",
+		joined: "b, a",
+		count: 4,
+		exists: false,
+	});
+	t.end();
+});
+
+t.test("position() and last() give numbers", async (t) => {
+	await check(t, [
+		["position()", 1],
+		["last()", 1],
+		["string(r/v[position() = 2])", "-3"],
+		["string(r/v[last()])", "9.5"],
+	]);
+	t.deepEqual(await transform(xml, ["r/v", "position()"]), [1, 1, 1]);
+	t.end();
+});
+
 t.test("string-length() gives a number", async (t) => {
 	await check(t, [
 		["string-length(r/@file)", 10],
@@ -140,6 +192,12 @@ t.test("wrong arguments make the expression invalid", async (t) => {
 		["max('a')", NaN],
 		["avg(1)", NaN],
 		["max(r/v, r/neg)", NaN],
+		["count('a')", NaN],
+		["sum(1)", NaN],
+		["concat('ok', count('a'))", ""],
+		["concat('ok', string-join('a'))", ""],
+		["concat('ok', raw(1))", ""],
+		["concat('ok', name('a'))", ""],
 	]);
 	t.end();
 });

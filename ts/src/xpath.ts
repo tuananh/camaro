@@ -236,10 +236,25 @@ const FUNCTION_ARITY: Record<string, [number, number]> = {
 	min: [1, 1],
 	max: [1, 1],
 	avg: [1, 1],
+	"distinct-values": [1, 1],
 };
 
 /** Functions that make the expression invalid when their argument is not a node-set. */
-const NODE_SET_FUNCTIONS = new Set(["exists", "empty", "min", "max", "avg"]);
+const NODE_SET_FUNCTIONS = new Set([
+	"count",
+	"sum",
+	"name",
+	"local-name",
+	"namespace-uri",
+	"string-join",
+	"raw",
+	"exists",
+	"empty",
+	"min",
+	"max",
+	"avg",
+	"distinct-values",
+]);
 
 function isNodeSet(expression: Expression): boolean {
 	switch (expression.type) {
@@ -249,7 +264,7 @@ function isNodeSet(expression: Expression): boolean {
 		case "binary":
 			return expression.operator === "|";
 		case "function":
-			return expression.name === "id";
+			return expression.name === "id" || expression.name === "distinct-values";
 		default:
 			return false;
 	}
@@ -622,7 +637,7 @@ class Parser {
 				this.valid = false;
 				return null;
 			}
-			if (NODE_SET_FUNCTIONS.has(name) && !isNodeSet(args[0])) {
+			if (args.length > 0 && NODE_SET_FUNCTIONS.has(name) && !isNodeSet(args[0])) {
 				this.valid = false;
 				return null;
 			}
@@ -1026,6 +1041,19 @@ function applyStep(items: XPathItem[], step: Step, context: XPathContext): XPath
 	return dedupe(result).sort((a, b) => a.order - b.order);
 }
 
+/** Keep the first item, in document order, of every distinct string value. */
+function distinctValues(items: XPathItem[]): XPathItem[] {
+	const values = new Set<string>();
+	return [...items]
+		.sort((a, b) => a.order - b.order)
+		.filter((item) => {
+			const value = itemStringValue(item);
+			if (values.has(value)) return false;
+			values.add(value);
+			return true;
+		});
+}
+
 function evalNodeSet(expression: Expression, context: XPathContext): XPathItem[] {
 	switch (expression.type) {
 		case "path": {
@@ -1054,6 +1082,11 @@ function evalNodeSet(expression: Expression, context: XPathContext): XPathItem[]
 				return dedupe([...left, ...right]).sort((a, b) => a.order - b.order);
 			}
 			return [];
+
+		case "function":
+			return expression.name === "distinct-values"
+				? distinctValues(evalNodeSet(expression.args[0], context))
+				: [];
 	}
 
 	return [];
@@ -1293,6 +1326,8 @@ function evalFunction(
 			}
 			return name === "avg" ? total / items.length : result;
 		}
+		case "distinct-values":
+			return distinctValues(argNodes(0));
 		case "exists":
 			return argNodes(0).length > 0;
 		case "empty":

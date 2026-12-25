@@ -128,6 +128,7 @@ Expressions are XPath 1.0. camaro adds these functions:
 | `raw(node)` | `raw(//item)` | The XML of the first matching node |
 | `exists(nodes)` | `exists(//item)` | `true` if any node matches, even an empty one |
 | `empty(nodes)` | `empty(//item)` | `true` if no node matches |
+| `distinct-values(nodes)` | `['distinct-values(//tag)', '.']` | The first node of every distinct text |
 | `min(nodes)`, `max(nodes)`, `avg(nodes)` | `max(//price)` | The lowest, highest or average number, or `NaN` if there are no nodes or one is not a number |
 | `abs(n)` | `abs(-3.5)` | `3.5` |
 
