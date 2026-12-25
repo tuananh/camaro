@@ -228,7 +228,7 @@ export const FUNCTIONS = new Map<string, FunctionSignature>([
 	["sum", { arity: [1, 1], result: "number", nodeSet: true }],
 	["floor", { arity: [1, 1], result: "number" }],
 	["ceiling", { arity: [1, 1], result: "number" }],
-	["round", { arity: [1, 1], result: "number" }],
+	["round", { arity: [1, 2], result: "number" }],
 	["string-join", { arity: [1, 2], result: "string", nodeSet: true }],
 	["raw", { arity: [0, 1], result: "string", nodeSet: true }],
 	["upper-case", { arity: [1, 1], result: "string" }],
@@ -719,6 +719,45 @@ export function numberToString(value: number): string {
 	}
 
 	return result;
+}
+
+/**
+ * Rounds to a number of decimals, or to tens, hundreds and so on if it is
+ * negative; ties go towards +Infinity. This works on the decimal digits that
+ * string() gives, so that 1.005 gives 1.01 with 2 decimals.
+ */
+function roundToPrecision(value: number, precision: number): number {
+	if (Number.isNaN(precision)) return precision;
+	if (value === 0 || !Number.isFinite(value)) return value;
+
+	// No number has digits outside of this range.
+	if (precision > 400) return value;
+	if (precision < -400) return value < 0 ? -0 : 0;
+
+	let decimals = Math.floor(precision + 0.5);
+	const [mantissa, exponent] = Math.abs(value).toExponential(15).split("e");
+	const digits = mantissa.replace(".", "").replace(/0+$/, "");
+
+	let keep = Number(exponent) + 1 + decimals;
+	if (keep >= digits.length) {
+		// Nothing to round, but shorter numbers still lose the digits that
+		// string() hides, as in 0.1 + 0.2.
+		if (digits.length > 15) return value;
+		decimals -= keep - digits.length;
+		keep = digits.length;
+	}
+
+	let result = 0;
+	if (keep >= 0) {
+		result = Number(digits.slice(0, keep));
+		// There are no trailing zeros, so a tie is a 5 at the end.
+		const rest = digits.slice(keep);
+		if (value > 0 ? rest >= "5" : rest > "5") result += 1;
+	}
+
+	// Parse the scaled number, since a multiplication would add an error.
+	result = Number(`${result}e${-decimals}`);
+	return value < 0 ? -result : result;
 }
 
 function toBoolean(value: XPathValue): boolean {
@@ -1418,6 +1457,7 @@ function evalFunction(
 		case "ceiling":
 			return Math.ceil(argNumber(0));
 		case "round":
+			if (args.length > 1) return roundToPrecision(argNumber(0), argNumber(1));
 			// XPath 1.0 round(): floor(x + 0.5), including negatives.
 			return Math.floor(argNumber(0) + 0.5);
 		case "string-join": {

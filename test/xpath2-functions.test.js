@@ -72,6 +72,34 @@ t.test("abs(), min(), max() and avg() give numbers", async (t) => {
 	t.end();
 });
 
+t.test("round() takes a number of decimals", async (t) => {
+	await check(t, xml, [
+		["round(12.345, 2)", 12.35],
+		["round(12.345, 1)", 12.3],
+		["round(12.345, 5)", 12.345],
+		["round(1.005, 2)", 1.01],
+		["round(1.255, 2)", 1.26],
+		["round(0.1 + 0.2, 2)", 0.3],
+		["round(9.999, 2)", 10],
+		["round(0.04, 1)", 0],
+		["round(7.5, 0)", 8],
+		["round(-1.25, 1)", -1.2],
+		["round(-1.251, 1)", -1.3],
+		["round(1250, -2)", 1300],
+		["round(60, -3)", 0],
+		["round(avg(r/v), 0)", 6],
+		["round(sum(r/v) div 7, 3)", 2.357],
+		["round(12.345, 2) * 2", 24.7],
+		["round(12.345, 2) > 12", true],
+		["string(round(2.5, 2))", "2.5"],
+		["round(r/missing, 2)", NaN],
+		["round(1.5, 'x')", NaN],
+		["round(7.4)", 7],
+		["round(1, 2, 3)", NaN],
+	]);
+	t.end();
+});
+
 t.test("distinct-values() keeps the first node of every value", async (t) => {
 	const tags = `<r><t k="x">b</t><t k="y">a</t><t k="x">b</t>
 		<g><t k="z">a<i>c</i></t><t>ac</t><t/><t/></g><g><t>a</t></g></r>`;

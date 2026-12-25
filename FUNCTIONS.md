@@ -71,6 +71,7 @@ counts.
 | [`floor(n)`](https://developer.mozilla.org/en-US/docs/Web/XML/XPath/Reference/Functions/floor) | Rounded down | `floor(7.5)` | `7` |
 | [`ceiling(n)`](https://developer.mozilla.org/en-US/docs/Web/XML/XPath/Reference/Functions/ceiling) | Rounded up | `ceiling(7.5)` | `8` |
 | [`round(n)`](https://developer.mozilla.org/en-US/docs/Web/XML/XPath/Reference/Functions/round) | The nearest whole number | `round(7.4)` | `7` |
+| `round(n, decimals)` | Rounded to a number of decimals | `round(12.345, 2)` | `12.35` |
 
 `sum()`, `min()`, `max()` and `avg()` give `NaN` if the text of any node is not
 a number. If there are no nodes, `sum()` gives `0` and the others give `NaN`.
@@ -134,6 +135,11 @@ XPath 1.0 has no lists of values and camaro does not throw:
 | [`max()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-max) | Like `min()` |
 | [`avg()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-avg) | Like `min()` |
 | [`abs()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-abs) | `NaN` instead of an empty result or an error |
+
+`round(n, decimals)` is from
+[XPath 3.0](https://www.w3.org/TR/xpath-functions-30/#func-round). camaro rounds
+the digits you see, so `round(1.005, 2)` is `1.01`. A half goes up, also for
+negative numbers: `round(-1.25, 1)` is `-1.2`.
 
 ## Only in camaro
 

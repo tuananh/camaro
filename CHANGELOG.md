@@ -114,6 +114,7 @@ left, compares the text of `active` with `true`. In 6.5.0 it was always `false`.
 - `ends-with()`, `exists()` and `empty()`, which give a boolean.
 - `abs()`, `min()`, `max()` and `avg()`, which give a number. The last three
   give `NaN` if there are no nodes or if one of them is not a number.
+- `round(n, decimals)`, such as `round(price, 2)`.
 - `distinct-values()`, which keeps the first node of every distinct text. Use it
   in an array, `['distinct-values(//tag)', '.']`, or inside another function,
   `count(distinct-values(//tag))`.
