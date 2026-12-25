@@ -36,6 +36,23 @@ string.** `string-length("abc")` is `3`, not `'3'`, and an invalid call is
 `NaN`, not `''`. To keep the string, use `string(string-length(name))`. The
 TypeScript types change from `string` to `number`.
 
+**`string-join()` and `raw()` no longer accept a string or a number in place of
+nodes.** Only that part was empty before. Now the whole expression is invalid,
+as it already was for `count()` and `sum()`:
+
+| Expression | Before | Now |
+| :--- | :--- | :--- |
+| `concat("Tags: ", string-join("tag", ", "))` | `'Tags: '` | `''` |
+| `concat("Tags: ", string-join(upper-case(//tag)))` | `'Tags: '` | `''` |
+| `concat("XML: ", raw("tag"))` | `'XML: '` | `''` |
+| `concat("Tags: ", string-join(//missing))` | `'Tags: '` | `'Tags: '` |
+
+- Remove the quotes around a path: `string-join(tag, ", ")`, not
+  `string-join("tag", ", ")`.
+- To change the case, put the function outside:
+  `upper-case(string-join(//tag, ", "))`.
+- Paths that find nothing work as before.
+
 **`camel-case()` and `snake-case()` keep digits, and treat `-` and `_` as word
 separators.** Digits were dropped and the words were merged in every earlier
 version, so stored keys or slugs may differ:
@@ -74,15 +91,12 @@ left, compares the text of `active` with `true`. In 6.5.0 it was always `false`.
 - `ends-with()`, `exists()` and `empty()`, which give a boolean.
 - `abs()`, `min()`, `max()` and `avg()`, which give a number. The last three
   give `NaN` if there are no nodes or if one of them is not a number.
-
 - `distinct-values()`, which keeps the first node of every distinct text. Use it
   in an array, `['distinct-values(//tag)', '.']`, or inside another function,
   `count(distinct-values(//tag))`.
 
 ### Also fixed
 
-- `string-join()` and `raw()` make the expression invalid if their argument is
-  not a node set, like `count()`. The result was empty before.
 - The TypeScript type of `round()` is `number`, which is what it always gave.
 - Infinite numbers no longer break the result.
 - `string-join()` joins the nodes in document order, and `string-join()` and
