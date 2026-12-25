@@ -607,10 +607,7 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 	}
 
 	if (startsWithAny(path, kNumberFunctions, sizeof(kNumberFunctions) / sizeof(kNumberFunctions[0])))
-	{
 		value.return_type = TemplateValue::kReturnNumber;
-		value.starts_with_number_function = true;
-	}
 	else if (startsWithAny(path, kBooleanFunctions, sizeof(kBooleanFunctions) / sizeof(kBooleanFunctions[0])))
 		value.return_type = TemplateValue::kReturnBoolean;
 

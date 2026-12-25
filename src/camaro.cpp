@@ -277,13 +277,18 @@ static camaro_status getTemplate(camaro_context& context, camaro_bytes source, T
 	return createTemplate(context, source, result);
 }
 
-static camaro_status getQuery(camaro_context& context, TemplateEntry& transform_template, StringView expression, pugi::xpath_query*& result)
+static camaro_status getQuery(camaro_context& context, TemplateEntry& transform_template, const TemplateValue& value, pugi::xpath_query*& result)
 {
+	result = value.query;
+	if (result)
+		return CAMARO_STATUS_OK;
+
+	StringView expression = value.string;
 	for (XPathEntry* entry = transform_template.xpath; entry; entry = entry->next)
 	{
 		if (entry->expression_size == expression.size && memcmp(entry->expression, expression.data, expression.size) == 0)
 		{
-			result = &entry->query;
+			result = value.query = &entry->query;
 			return CAMARO_STATUS_OK;
 		}
 	}
@@ -318,7 +323,7 @@ static camaro_status getQuery(camaro_context& context, TemplateEntry& transform_
 	context.allocator.free(context.allocator.user_data, wide_expression);
 	entry->next = transform_template.xpath;
 	transform_template.xpath = entry;
-	result = &entry->query;
+	result = value.query = &entry->query;
 	return CAMARO_STATUS_OK;
 }
 
@@ -459,7 +464,7 @@ static camaro_status writeXPathString(camaro_context& context, TemplateEntry& tr
 	}
 
 	pugi::xpath_query* query = 0;
-	camaro_status status = getQuery(context, transform_template, value.string, query);
+	camaro_status status = getQuery(context, transform_template, value, query);
 	if (status != CAMARO_STATUS_OK)
 		return status;
 	size_t required = query->evaluate_string(0, 0, node);
@@ -493,7 +498,7 @@ static camaro_status queryNumber(camaro_context& context, TemplateEntry& transfo
 		}
 	}
 	pugi::xpath_query* query = 0;
-	camaro_status status = getQuery(context, transform_template, value.string, query);
+	camaro_status status = getQuery(context, transform_template, value, query);
 	if (status == CAMARO_STATUS_OK)
 		result = query->evaluate_number(node);
 	return status;
@@ -507,23 +512,23 @@ static camaro_status queryBoolean(camaro_context& context, TemplateEntry& transf
 		return CAMARO_STATUS_OK;
 	}
 	pugi::xpath_query* query = 0;
-	camaro_status status = getQuery(context, transform_template, value.string, query);
+	camaro_status status = getQuery(context, transform_template, value, query);
 	if (status == CAMARO_STATUS_OK)
 		result = query->evaluate_boolean(node);
 	return status;
 }
 
 /** `count(a) > 1` starts with a number function, but the result of the whole expression is a boolean. */
-static camaro_status isComparison(camaro_context& context, TemplateEntry& transform_template, const TemplateValue& value, bool& result)
+static camaro_status getReturnType(camaro_context& context, TemplateEntry& transform_template, const TemplateValue& value, TemplateValue::ReturnType& result)
 {
-	result = false;
-	if (!value.starts_with_number_function || value.fast_number)
+	result = value.return_type;
+	if (result != TemplateValue::kReturnNumber || value.fast_number)
 		return CAMARO_STATUS_OK;
 
 	pugi::xpath_query* query = 0;
-	camaro_status status = getQuery(context, transform_template, value.string, query);
-	if (status == CAMARO_STATUS_OK)
-		result = query->return_type() == pugi::xpath_type_boolean;
+	camaro_status status = getQuery(context, transform_template, value, query);
+	if (status == CAMARO_STATUS_OK && query->return_type() == pugi::xpath_type_boolean)
+		result = TemplateValue::kReturnBoolean;
 	return status;
 }
 
@@ -612,7 +617,7 @@ static camaro_status writeArray(camaro_context& context, TemplateEntry& transfor
 	else
 	{
 		pugi::xpath_query* query = 0;
-		status = getQuery(context, transform_template, path.string, query);
+		status = getQuery(context, transform_template, path, query);
 		if (status == CAMARO_STATUS_OK)
 		{
 			pugi::xpath_node_set nodes = query->evaluate_node_set(node);
@@ -650,14 +655,14 @@ static camaro_status writeValue(camaro_context& context, TemplateEntry& transfor
 		return writer.status();
 	}
 
-	bool comparison = false;
-	camaro_status status = isComparison(context, transform_template, value, comparison);
+	TemplateValue::ReturnType return_type;
+	camaro_status status = getReturnType(context, transform_template, value, return_type);
 	if (status != CAMARO_STATUS_OK)
 		return status;
 
-	if (value.return_type == TemplateValue::kReturnString)
+	if (return_type == TemplateValue::kReturnString)
 		return writeXPathString(context, transform_template, node, value, writer);
-	if (value.return_type == TemplateValue::kReturnNumber && !comparison)
+	if (return_type == TemplateValue::kReturnNumber)
 	{
 		double number = 0;
 		status = queryNumber(context, transform_template, node, value, number);

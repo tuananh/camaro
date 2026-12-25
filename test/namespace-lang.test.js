@@ -1,5 +1,6 @@
 const t = require("tape");
 const { transform } = require("../");
+const { check } = require("./helpers");
 
 const xml = `<f:feed xmlns:f="urn:feed" xmlns="urn:default" xml:lang="en-US">
 	<f:title>News</f:title>
@@ -12,14 +13,8 @@ const xml = `<f:feed xmlns:f="urn:feed" xmlns="urn:default" xml:lang="en-US">
 	<p xml:lang="end">end</p>
 </f:feed>`;
 
-async function check(t, cases) {
-	const template = Object.fromEntries(cases.map(([path]) => [path, path]));
-	const result = await transform(xml, template);
-	for (const [path, expected] of cases) t.equal(result[path], expected, path);
-}
-
 t.test("namespace-uri()", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["namespace-uri(/*)", "urn:feed"],
 		["namespace-uri(//f:title)", "urn:feed"],
 		["namespace-uri(//item)", "urn:default"],
@@ -43,7 +38,7 @@ t.test("namespace-uri()", async (t) => {
 });
 
 t.test("lang()", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["lang('en')", false],
 		["string(//f:title[lang('en')])", "News"],
 		["string(//f:title[lang('EN-us')])", "News"],

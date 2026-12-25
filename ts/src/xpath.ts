@@ -192,68 +192,58 @@ const AXES = new Set<Axis>([
 
 const NODE_TEST_FUNCTIONS = new Set(["node", "text", "comment", "processing-instruction"]);
 
-/** Function name -> [minimum, maximum] argument count. Unknown functions and
- * wrong arities make the whole XPath expression invalid, like pugixml. */
-const FUNCTION_ARITY: Record<string, [number, number]> = {
-	last: [0, 0],
-	position: [0, 0],
-	count: [1, 1],
-	id: [1, 1],
-	"local-name": [0, 1],
-	"namespace-uri": [0, 1],
-	name: [0, 1],
-	string: [0, 1],
-	concat: [2, Number.POSITIVE_INFINITY],
-	"starts-with": [2, 2],
-	contains: [2, 2],
-	"substring-before": [2, 2],
-	"substring-after": [2, 2],
-	substring: [2, 3],
-	"string-length": [0, 1],
-	"normalize-space": [0, 1],
-	translate: [3, 3],
-	boolean: [1, 1],
-	not: [1, 1],
-	true: [0, 0],
-	false: [0, 0],
-	lang: [1, 1],
-	number: [0, 1],
-	sum: [1, 1],
-	floor: [1, 1],
-	ceiling: [1, 1],
-	round: [1, 1],
-	"string-join": [1, 2],
-	raw: [0, 1],
-	"upper-case": [1, 1],
-	"lower-case": [1, 1],
-	"title-case": [1, 1],
-	"camel-case": [1, 1],
-	"snake-case": [1, 1],
-	"ends-with": [2, 2],
-	exists: [1, 1],
-	empty: [1, 1],
-	abs: [1, 1],
-	min: [1, 1],
-	max: [1, 1],
-	avg: [1, 1],
-	"distinct-values": [1, 1],
-};
+interface FunctionSignature {
+	/** The minimum and maximum number of arguments. */
+	arity: [number, number];
+	result: "string" | "number" | "boolean" | "node-set";
+	/** Whether the first argument has to be a node-set. */
+	nodeSet?: boolean;
+}
 
-/** Functions that make the expression invalid when their argument is not a node-set. */
-const NODE_SET_FUNCTIONS = new Set([
-	"count",
-	"sum",
-	"name",
-	"local-name",
-	"namespace-uri",
-	"string-join",
-	"raw",
-	"exists",
-	"empty",
-	"min",
-	"max",
-	"avg",
-	"distinct-values",
+/** Unknown functions and wrong arguments make the whole XPath expression invalid, like pugixml. */
+export const FUNCTIONS = new Map<string, FunctionSignature>([
+	["last", { arity: [0, 0], result: "number" }],
+	["position", { arity: [0, 0], result: "number" }],
+	["count", { arity: [1, 1], result: "number", nodeSet: true }],
+	["id", { arity: [1, 1], result: "node-set" }],
+	["local-name", { arity: [0, 1], result: "string", nodeSet: true }],
+	["namespace-uri", { arity: [0, 1], result: "string", nodeSet: true }],
+	["name", { arity: [0, 1], result: "string", nodeSet: true }],
+	["string", { arity: [0, 1], result: "string" }],
+	["concat", { arity: [2, Number.POSITIVE_INFINITY], result: "string" }],
+	["starts-with", { arity: [2, 2], result: "boolean" }],
+	["contains", { arity: [2, 2], result: "boolean" }],
+	["substring-before", { arity: [2, 2], result: "string" }],
+	["substring-after", { arity: [2, 2], result: "string" }],
+	["substring", { arity: [2, 3], result: "string" }],
+	["string-length", { arity: [0, 1], result: "number" }],
+	["normalize-space", { arity: [0, 1], result: "string" }],
+	["translate", { arity: [3, 3], result: "string" }],
+	["boolean", { arity: [1, 1], result: "boolean" }],
+	["not", { arity: [1, 1], result: "boolean" }],
+	["true", { arity: [0, 0], result: "boolean" }],
+	["false", { arity: [0, 0], result: "boolean" }],
+	["lang", { arity: [1, 1], result: "boolean" }],
+	["number", { arity: [0, 1], result: "number" }],
+	["sum", { arity: [1, 1], result: "number", nodeSet: true }],
+	["floor", { arity: [1, 1], result: "number" }],
+	["ceiling", { arity: [1, 1], result: "number" }],
+	["round", { arity: [1, 1], result: "number" }],
+	["string-join", { arity: [1, 2], result: "string", nodeSet: true }],
+	["raw", { arity: [0, 1], result: "string", nodeSet: true }],
+	["upper-case", { arity: [1, 1], result: "string" }],
+	["lower-case", { arity: [1, 1], result: "string" }],
+	["title-case", { arity: [1, 1], result: "string" }],
+	["camel-case", { arity: [1, 1], result: "string" }],
+	["snake-case", { arity: [1, 1], result: "string" }],
+	["ends-with", { arity: [2, 2], result: "boolean" }],
+	["exists", { arity: [1, 1], result: "boolean", nodeSet: true }],
+	["empty", { arity: [1, 1], result: "boolean", nodeSet: true }],
+	["abs", { arity: [1, 1], result: "number" }],
+	["min", { arity: [1, 1], result: "number", nodeSet: true }],
+	["max", { arity: [1, 1], result: "number", nodeSet: true }],
+	["avg", { arity: [1, 1], result: "number", nodeSet: true }],
+	["distinct-values", { arity: [1, 1], result: "node-set", nodeSet: true }],
 ]);
 
 function isNodeSet(expression: Expression): boolean {
@@ -264,7 +254,7 @@ function isNodeSet(expression: Expression): boolean {
 		case "binary":
 			return expression.operator === "|";
 		case "function":
-			return expression.name === "id" || expression.name === "distinct-values";
+			return FUNCTIONS.get(expression.name)?.result === "node-set";
 		default:
 			return false;
 	}
@@ -632,12 +622,13 @@ class Parser {
 				}
 			}
 			if (!this.expectOperator(")")) return null;
-			const arity = FUNCTION_ARITY[name];
-			if (!arity || args.length < arity[0] || args.length > arity[1]) {
-				this.valid = false;
-				return null;
-			}
-			if (args.length > 0 && NODE_SET_FUNCTIONS.has(name) && !isNodeSet(args[0])) {
+			const signature = FUNCTIONS.get(name);
+			if (
+				!signature ||
+				args.length < signature.arity[0] ||
+				args.length > signature.arity[1] ||
+				(signature.nodeSet && args.length > 0 && !isNodeSet(args[0]))
+			) {
 				this.valid = false;
 				return null;
 			}
@@ -1048,17 +1039,15 @@ function applyStep(items: XPathItem[], step: Step, context: XPathContext): XPath
 	return dedupe(result).sort((a, b) => a.order - b.order);
 }
 
-/** Keep the first item, in document order, of every distinct string value. */
+/** Keep the first item of every distinct string value; items are in document order. */
 function distinctValues(items: XPathItem[]): XPathItem[] {
 	const values = new Set<string>();
-	return [...items]
-		.sort((a, b) => a.order - b.order)
-		.filter((item) => {
-			const value = itemStringValue(item);
-			if (values.has(value)) return false;
-			values.add(value);
-			return true;
-		});
+	return items.filter((item) => {
+		const value = itemStringValue(item);
+		if (values.has(value)) return false;
+		values.add(value);
+		return true;
+	});
 }
 
 function evalNodeSet(expression: Expression, context: XPathContext): XPathItem[] {
@@ -1228,14 +1217,7 @@ function evalExpression(
 					toBoolean(evalExpression(expression.right, context, rootContext))
 				);
 			}
-			if (
-				expression.operator === "=" ||
-				expression.operator === "!=" ||
-				expression.operator === "<" ||
-				expression.operator === ">" ||
-				expression.operator === "<=" ||
-				expression.operator === ">="
-			) {
+			if (isComparison(expression)) {
 				const left = evalExpression(expression.left, context, rootContext);
 				const right = evalExpression(expression.right, context, rootContext);
 				return compareValues(expression.operator, left, right);
@@ -1346,25 +1328,23 @@ function evalFunction(
 			return context.position;
 		case "count":
 			return argNodes(0).length;
-		case "sum": {
-			let total = 0;
-			for (const item of argNodes(0)) total += stringToNumber(itemStringValue(item));
-			return total;
-		}
-		case "min":
-		case "max":
+		case "sum":
 		case "avg": {
 			const items = argNodes(0);
-			let result = Number.NaN;
 			let total = 0;
-			for (const [index, item] of items.entries()) {
+			for (const item of items) total += stringToNumber(itemStringValue(item));
+			return name === "avg" ? total / items.length : total;
+		}
+		case "min":
+		case "max": {
+			let result = Number.NaN;
+			for (const item of argNodes(0)) {
 				const value = stringToNumber(itemStringValue(item));
 				if (Number.isNaN(value)) return value;
-				total += value;
-				if (index === 0 || (name === "min" ? value < result : value > result))
+				if (Number.isNaN(result) || (name === "min" ? value < result : value > result))
 					result = value;
 			}
-			return name === "avg" ? total / items.length : result;
+			return result;
 		}
 		case "distinct-values":
 			return distinctValues(argNodes(0));

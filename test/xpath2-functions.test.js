@@ -1,5 +1,6 @@
 const t = require("tape");
 const { transform } = require("../");
+const { check } = require("./helpers");
 
 const xml = `<r file="report.xml" blank="">
 	<v>10</v><v>-3</v><v>9.5</v>
@@ -10,15 +11,8 @@ const xml = `<r file="report.xml" blank="">
 	<name>Phòng</name>
 </r>`;
 
-// NaN is not equal to itself in a plain comparison.
-async function check(t, cases) {
-	const template = Object.fromEntries(cases.map(([path]) => [path, path]));
-	const result = await transform(xml, template);
-	for (const [path, expected] of cases) t.ok(Object.is(result[path], expected), path);
-}
-
 t.test("ends-with()", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["ends-with(r/@file, '.xml')", true],
 		["ends-with(r/@file, 'report')", false],
 		["ends-with(r/name, 'òng')", true],
@@ -35,7 +29,7 @@ t.test("ends-with()", async (t) => {
 });
 
 t.test("exists() and empty() only look at the presence of nodes", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["exists(r/v)", true],
 		["exists(r/none)", true],
 		["exists(r/@blank)", true],
@@ -55,7 +49,7 @@ t.test("exists() and empty() only look at the presence of nodes", async (t) => {
 });
 
 t.test("abs(), min(), max() and avg() give numbers", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["abs(-3.5)", 3.5],
 		["abs(r/v[2])", 3],
 		["abs(r/bad[2])", NaN],
@@ -120,7 +114,7 @@ t.test("distinct-values() keeps the first node of every value", async (t) => {
 });
 
 t.test("position() and last() give numbers", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["position()", 1],
 		["last()", 1],
 		["string(r/v[position() = 2])", "-3"],
@@ -131,7 +125,7 @@ t.test("position() and last() give numbers", async (t) => {
 });
 
 t.test("string-length() gives a number", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["string-length(r/@file)", 10],
 		["string-length(r/name)", 5],
 		["string-length(r/missing)", 0],
@@ -144,7 +138,7 @@ t.test("string-length() gives a number", async (t) => {
 });
 
 t.test("comparisons that start with a number function give booleans", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["count(r/v) = 3", true],
 		["count(r/v) != 3", false],
 		["count(r/v)>3", false],
@@ -177,7 +171,7 @@ t.test("comparisons that start with a number function give booleans", async (t) 
 });
 
 t.test("expressions that start with number() or boolean() keep their type", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["number(r/v) * 2", 20],
 		["number(r/v) + 1", 11],
 		["number(r/v) div 4", 2.5],
@@ -197,7 +191,7 @@ t.test("expressions that start with number() or boolean() keep their type", asyn
 });
 
 t.test("functions with a true or false result give booleans", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["not(r/missing)", true],
 		["not(r/v)", false],
 		["true()", true],
@@ -234,7 +228,7 @@ t.test("elements named like the functions are still paths", async (t) => {
 });
 
 t.test("wrong arguments make the expression invalid", async (t) => {
-	await check(t, [
+	await check(t, xml, [
 		["ends-with('a')", false],
 		["exists('a')", false],
 		["empty('')", false],
