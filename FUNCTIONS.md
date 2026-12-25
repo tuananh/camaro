@@ -2,12 +2,13 @@
 
 The functions that camaro understands, and what they give in JavaScript.
 Expressions are [XPath 1.0](https://www.w3.org/TR/xpath-10/) with some functions
-of [XPath 2.0](https://www.w3.org/TR/xpath-functions/) and a few of camaro's own.
+of [XPath 2.0](#from-xpath-20) and a few of [camaro's own](#only-in-camaro).
 
 - [Text](#text)
 - [Numbers](#numbers)
 - [True or false](#true-or-false)
 - [Nodes](#nodes)
+- [From XPath 2.0](#from-xpath-20)
 - [Only in camaro](#only-in-camaro)
 - [Result types](#result-types)
 - [Common mistakes](#common-mistakes)
@@ -32,10 +33,10 @@ The examples use this document:
 </shop>
 ```
 
-Functions with a link are part of XPath 1.0, and the link explains them in
-detail. A `?` marks an argument that you can leave out. `nodes` has to be a path,
-while `s` and `n` can also be a text or a number. If a path is used as `s` or `n`,
-its first node counts.
+The functions of XPath 1.0 have a link that explains them in detail. A `?` marks
+an argument that you can leave out. `nodes` has to be a path, while `s` and `n`
+can also be a text or a number. If a path is used as `s` or `n`, its first node
+counts.
 
 ## Text
 
@@ -107,14 +108,36 @@ or put it inside another function:
 | `count(distinct-values(//tag))` | `2` |
 | `string-join(distinct-values(//tag), ", ")` | `'sale, new'` |
 
-[`namespace-uri(node?)`][namespace-uri] and [`lang(code)`][lang] work in camaro,
-but not in camaro-ts, where they always give `''` and `false`. `id()` never finds
+Two functions need a document with namespaces or languages. `id()` never finds
 anything.
 
-[namespace-uri]: https://developer.mozilla.org/en-US/docs/Web/XML/XPath/Reference/Functions/namespace-uri
-[lang]: https://developer.mozilla.org/en-US/docs/Web/XML/XPath/Reference/Functions/lang
+| Function | Description |
+| :--- | :--- |
+| [`namespace-uri(node?)`](https://developer.mozilla.org/en-US/docs/Web/XML/XPath/Reference/Functions/namespace-uri) | The namespace, such as `urn:example` for `<s:title>` below `xmlns:s="urn:example"` |
+| [`lang(code)`](https://developer.mozilla.org/en-US/docs/Web/XML/XPath/Reference/Functions/lang) | Whether the nearest `xml:lang` is `code` or a variant of it; `en` includes `en-US` |
+
+## From XPath 2.0
+
+camaro adds these functions to XPath 1.0. Some differ from the standard, because
+XPath 1.0 has no lists of values and camaro does not throw:
+
+| Function | Compared to XPath 2.0 |
+| :--- | :--- |
+| [`ends-with()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-ends-with) | The same |
+| [`lower-case()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-lower-case) | The same, except for letters that would become several |
+| [`upper-case()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-upper-case) | The same, except for letters that would become several: `ß` stays `ß`, not `SS` |
+| [`string-join()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-string-join) | Nodes only. The separator can be left out |
+| [`exists()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-exists) | Nodes only |
+| [`empty()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-empty) | Nodes only |
+| [`distinct-values()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-distinct-values) | Nodes only. Gives the first node of every text, not the values |
+| [`min()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-min) | Nodes only, compared as numbers. `NaN` instead of an empty result or an error |
+| [`max()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-max) | Like `min()` |
+| [`avg()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-avg) | Like `min()` |
+| [`abs()`](https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#func-abs) | `NaN` instead of an empty result or an error |
 
 ## Only in camaro
+
+These are not part of any XPath version, so they don't work in other tools:
 
 | Function | Description | Example | Gives |
 | :--- | :--- | :--- | :--- |
