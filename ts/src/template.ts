@@ -5,10 +5,10 @@
  * is an XPath expression; the first character `#` makes it a string constant;
  * an array is a projection `[xpath, shape]`; an object describes the output
  * object. The small fast paths below mirror the ones in src/camaro.cpp so that
- * simple navigation keeps pugixml's exact scalar semantics.
+ * simple navigation does not go through the XPath evaluator.
  */
 
-import { XmlAttribute, XmlNode } from "./xml";
+import { XmlNode } from "./xml";
 import {
 	createItemContext,
 	evaluateBoolean,
@@ -16,6 +16,7 @@ import {
 	evaluateNumber,
 	evaluateString,
 	Expression,
+	itemStringValue,
 	parseXPath,
 	stringToNumber,
 	XPathContext,
@@ -133,32 +134,18 @@ function evaluateArray(template: TemplateArray, context: XPathContext): Evaluati
 export interface NavPath {
 	segments: string[];
 	attribute: string | null;
+	absolute: boolean;
 }
 
-function isAsciiAlphaNumeric(char: string): boolean {
-	return /[A-Za-z0-9]/.test(char);
-}
+// XPath would read names that start with a digit or a hyphen as numbers or operators.
+export const SIMPLE_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
+/** Child steps and an optional final attribute, such as `a/b/@c`. */
 export function isSimpleNavPath(path: string): boolean {
-	if (path.length === 0) return false;
-
-	for (const char of path) {
-		if (
-			isAsciiAlphaNumeric(char) ||
-			char === "/" ||
-			char === "@" ||
-			char === "_" ||
-			char === "-"
-		)
-			continue;
-		return false;
-	}
-
-	for (let index = 1; index < path.length; index++) {
-		if (path[index - 1] === "/" && path[index] === "/") return false;
-	}
-
-	return true;
+	return (
+		/^\/?(?:@?[A-Za-z_][A-Za-z0-9_-]*(?:\/@?[A-Za-z_][A-Za-z0-9_-]*)*\/?)?$/.test(path) &&
+		path !== ""
+	);
 }
 
 export function parseNavPath(path: string): NavPath | null {
@@ -179,7 +166,7 @@ export function parseNavPath(path: string): NavPath | null {
 		start = end + 1;
 	}
 
-	return { segments, attribute };
+	return { segments, attribute, absolute: path.startsWith("/") };
 }
 
 const navPathCache = new Map<string, NavPath | null>();
@@ -193,70 +180,42 @@ function cachedNavPath(path: string): NavPath | null {
 	return cached;
 }
 
-function firstElementChild(node: XmlNode, name: string): XmlNode | null {
-	for (const child of node.children) {
-		if (child.type === "element" && child.name === name) return child;
-	}
-	return null;
-}
-
-function firstChildValue(node: XmlNode): string {
-	for (const child of node.children) {
-		if (child.type === "text" || child.type === "cdata") return child.value;
-	}
-	return "";
-}
-
-function findAttribute(node: XmlNode, name: string): XmlAttribute | null {
-	for (const attribute of node.attributes) {
-		if (attribute.name === name) return attribute;
-	}
-	return null;
-}
-
-function followNavPath(item: XPathItem, path: NavPath): XmlNode | null {
-	let node: XmlNode | null = item.kind === "attribute" ? item.attribute.owner : item.node;
-	for (const segment of path.segments) {
-		if (!node) return null;
-		node = firstElementChild(node, segment);
-	}
+/** The document that the context belongs to. */
+function documentNode(item: XPathItem): XmlNode {
+	let node: XmlNode = item.kind === "attribute" ? item.attribute.owner : item.node;
+	while (node.parent) node = node.parent;
 	return node;
 }
 
+/** The node that a path starts from; attributes have no child nodes. */
+function pathStart(item: XPathItem, path: NavPath): XmlNode | null {
+	if (path.absolute) return documentNode(item);
+	return item.kind === "attribute" ? null : item.node;
+}
+
+/** Find the first node of a path in document order, looking into every matching parent. */
+function findNavPath(node: XmlNode, path: NavPath, index: number): XPathItem | null {
+	if (index === path.segments.length) {
+		if (path.attribute === null) return { kind: "node", node, order: node.order };
+		for (const attribute of node.attributes) {
+			if (attribute.name === path.attribute)
+				return { kind: "attribute", attribute, order: attribute.order };
+		}
+		return null;
+	}
+
+	for (const child of node.children) {
+		if (child.type !== "element" || child.name !== path.segments[index]) continue;
+		const result = findNavPath(child, path, index + 1);
+		if (result) return result;
+	}
+	return null;
+}
+
 function simpleStringValue(path: NavPath, item: XPathItem): string {
-	const target = followNavPath(item, path);
-	if (!target) return "";
-
-	if (path.attribute !== null) {
-		if (target.type !== "element") return "";
-		const attribute = findAttribute(target, path.attribute);
-		return attribute ? attribute.value : "";
-	}
-
-	return firstChildValue(target);
-}
-
-/**
- * pugixml's fast number path uses xml_text/xml_attribute::as_double(), which
- * parses a leading numeric prefix and defaults to 0. It is intentionally more
- * lenient than the XPath number() function.
- */
-export function asDouble(value: string): number {
-	const parsed = Number.parseFloat(value);
-	return Number.isNaN(parsed) ? 0 : parsed;
-}
-
-function simpleNumberValue(path: NavPath, item: XPathItem): number {
-	const target = followNavPath(item, path);
-	if (!target) return Number.NaN;
-
-	if (path.attribute !== null) {
-		if (target.type !== "element") return Number.NaN;
-		const attribute = findAttribute(target, path.attribute);
-		return attribute ? asDouble(attribute.value) : Number.NaN;
-	}
-
-	return asDouble(firstChildValue(target));
+	const start = pathStart(item, path);
+	const target = start && findNavPath(start, path, 0);
+	return target ? itemStringValue(target) : "";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -274,12 +233,8 @@ function expression(path: string): Expression | null {
 	return parsed;
 }
 
-function contextNodeOf(item: XPathItem): XmlNode {
-	return item.kind === "attribute" ? item.attribute.owner : item.node;
-}
-
-function visitSimplePath(node: XmlNode, segments: string[]): XPathItem[] {
-	let current: XmlNode[] = [node];
+function visitSimplePath(node: XmlNode | null, segments: string[]): XPathItem[] {
+	let current: XmlNode[] = node ? [node] : [];
 
 	for (const segment of segments) {
 		const next: XmlNode[] = [];
@@ -315,18 +270,16 @@ function visitDescendants(root: XmlNode, name: string): XPathItem[] {
 }
 
 function evaluateArrayPath(path: string, context: XPathContext): XPathItem[] {
-	// Match the fast paths in writeArray()/src/camaro.cpp. In particular, these
-	// fast paths walk from the current context node even for absolute-looking
-	// simple paths, which is observable inside nested templates.
+	// Match the fast paths in writeArray()/src/camaro.cpp.
 	const nav = cachedNavPath(path);
 	if (nav && nav.attribute === null) {
-		return visitSimplePath(contextNodeOf(context.item), nav.segments);
+		return visitSimplePath(pathStart(context.item, nav), nav.segments);
 	}
 
 	if (path.length >= 3 && path.startsWith("//") && path.indexOf("/", 2) === -1) {
 		const name = path.slice(2);
-		if (/^[A-Za-z0-9_@-]+$/.test(name)) {
-			return visitDescendants(contextNodeOf(context.item), name);
+		if (SIMPLE_NAME.test(name)) {
+			return visitDescendants(documentNode(context.item), name);
 		}
 	}
 
@@ -357,7 +310,7 @@ function evaluateNumberScalar(path: string, context: XPathContext): number {
 	if (path.startsWith("number(") && path.length >= 9 && path.endsWith(")")) {
 		const inner = path.slice(7, -1);
 		const nav = cachedNavPath(inner);
-		if (nav) return simpleNumberValue(nav, context.item);
+		if (nav) return stringToNumber(simpleStringValue(nav, context.item));
 	}
 
 	const parsed = expression(path);

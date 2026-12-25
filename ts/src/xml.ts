@@ -176,6 +176,17 @@ export function decodeEntities(raw: string): string {
 	return output;
 }
 
+/** Normalise line endings to "\n", as pugixml does with parse_eol. */
+export function normalizeNewlines(source: string): string {
+	return source.indexOf("\r") === -1 ? source : source.replace(/\r\n?/g, "\n");
+}
+
+/** Turn literal whitespace into spaces, as pugixml does with parse_wconv_attribute, then decode entities. */
+export function decodeAttributeValue(raw: string): string {
+	if (raw.indexOf("\n") !== -1 || raw.indexOf("\t") !== -1) raw = raw.replace(/[\t\n]/g, " ");
+	return raw.indexOf("&") === -1 ? raw : decodeEntities(raw);
+}
+
 export function skipWhitespace(state: ParseState): void {
 	const source = state.source;
 	let position = state.position;
@@ -329,7 +340,7 @@ function parseStartTag(
 
 		const attribute: XmlAttribute = {
 			name: attributeName,
-			value: rawValue.indexOf("&") === -1 ? rawValue : decodeEntities(rawValue),
+			value: decodeAttributeValue(rawValue),
 			owner: element as XmlElement,
 			order: state.order++,
 		};
@@ -347,6 +358,7 @@ function parseStartTag(
  */
 export function parseXml(source: string): XmlDocument | null {
 	if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
+	source = normalizeNewlines(source);
 
 	const state: ParseState = { source, position: 0, order: 0, nameHash: 0 };
 	const document = makeNode(state, "document", "", "", null) as XmlDocument;

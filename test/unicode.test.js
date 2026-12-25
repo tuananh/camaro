@@ -29,7 +29,7 @@ const cases = [
 	["title-case(u)", "Đà Nẵng"],
 	["camel-case(u)", "đàNẵng"],
 	["snake-case(u)", "đà_nẵng"],
-	["camel-case(v)", "phòngNgười"],
+	["camel-case(v)", "phòng2Người"],
 	["upper-case(e)", "A😀B"],
 
 	// Only one-to-one mappings are used, whatever the surrounding text is.

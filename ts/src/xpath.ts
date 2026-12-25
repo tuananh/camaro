@@ -1372,6 +1372,10 @@ function isLetter(char: string): boolean {
 	return (char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char > "\x7f";
 }
 
+function isWordSeparator(char: string): boolean {
+	return char === " " || char === "-" || char === "_";
+}
+
 const TITLE_SEPARATORS = new Set("!@#$%^&*/\\<>,;{}|[]-_+=() ");
 
 function titleCase(value: string): string {
@@ -1391,7 +1395,11 @@ function camelCase(value: string): string {
 		if (isLetter(char)) {
 			result += mapCharacter(char, start);
 			start = false;
-		} else if (char === " ") {
+		} else if (isDigit(char)) {
+			result += char;
+			start = false;
+		} else if (char === " " || (isWordSeparator(char) && result !== "")) {
+			// A leading "-" or "_" does not start a new word.
 			start = true;
 		}
 	}
@@ -1402,7 +1410,8 @@ function snakeCase(value: string): string {
 	let result = "";
 	for (const char of value) {
 		if (isLetter(char)) result += mapCharacter(char, false);
-		else if (char === " ") result += "_";
+		else if (isDigit(char)) result += char;
+		else if (isWordSeparator(char)) result += "_";
 	}
 	return result;
 }

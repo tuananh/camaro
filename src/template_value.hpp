@@ -97,7 +97,6 @@ struct TemplateValue
 	const wchar_t* descendant_name;
 	bool fast_number;
 	StringView number_path;
-	bool number_path_absolute;
 	bool fast_boolean;
 	const wchar_t* boolean_left;
 	const wchar_t* boolean_right;

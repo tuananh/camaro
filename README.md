@@ -91,7 +91,7 @@ A template has the same shape as the output you want:
 | :--- | :--- |
 | `'path/to/node'` | The text of the first matching node, or `''` if there is none |
 | `{ key: template }` | An object |
-| `['path', template]` | An array with one item per matching node; paths inside `template` start from that node |
+| `['path', template]` | An array with one item per matching node; paths inside `template` start from that node, except those starting with `/` |
 | `'#text'` | The constant `text` |
 | `''` | An empty string |
 
@@ -101,7 +101,7 @@ Values are strings unless you convert them:
 
 | Expression | Result |
 | :--- | :--- |
-| `number(price)` | A number, or `NaN` if there is no matching node |
+| `number(price)` | A number, or `NaN` if there is no matching node or its text is not a number |
 | `count(//item)`, `sum(//price)`, `floor(price)`, `ceiling(price)` | A number |
 | `boolean(active = "true")` | `true` or `false` |
 
@@ -117,8 +117,8 @@ Expressions are XPath 1.0. camaro adds these functions:
 | `lower-case(s)` | `lower-case("Đà Nẵng")` | `đà nẵng` |
 | `upper-case(s)` | `upper-case("Đà Nẵng")` | `ĐÀ NẴNG` |
 | `title-case(s)` | `title-case("hello world")` | `Hello World` |
-| `camel-case(s)` | `camel-case("hello world")` | `helloWorld` |
-| `snake-case(s)` | `snake-case("Hello World")` | `hello_world` |
+| `camel-case(s)` | `camel-case("hello world 2")` | `helloWorld2` |
+| `snake-case(s)` | `snake-case("Hello World 2")` | `hello_world_2` |
 | `string-join(nodes, separator)` | `string-join(//tag, ", ")` | The text of all matching nodes, joined |
 | `raw(node)` | `raw(//item)` | The XML of the first matching node |
 

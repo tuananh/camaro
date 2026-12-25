@@ -88,6 +88,7 @@ bool StringView::startsWith(const char* value) const
 namespace
 {
 
+/** Child steps and an optional final attribute, with names that XPath would not read as numbers or operators. */
 static bool isSimpleNavPath(StringView path)
 {
 	if (path.empty())
@@ -96,7 +97,10 @@ static bool isSimpleNavPath(StringView path)
 	for (size_t i = 0; i < path.size; ++i)
 	{
 		unsigned char c = static_cast<unsigned char>(path.data[i]);
-		if (isalnum(c) || c == '/' || c == '@' || c == '_' || c == '-')
+		if (c == '/' || c == '@')
+			continue;
+		bool starts_name = i == 0 || path.data[i - 1] == '/' || path.data[i - 1] == '@';
+		if (isalpha(c) || c == '_' || (!starts_name && (isdigit(c) || c == '-')))
 			continue;
 		return false;
 	}
@@ -593,7 +597,7 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 	if (path.size >= 3 && path.data[0] == '/' && path.data[1] == '/' && findCharacter(path, '/', 2) == path.size)
 	{
 		StringView name = {path.data + 2, path.size - 2};
-		if (isSimpleNavPath(name))
+		if (name.data[0] != '@' && isSimpleNavPath(name))
 		{
 			wchar_t* copied = copyWideString(arena, name);
 			if (!copied)
@@ -609,7 +613,6 @@ static camaro_status prepareValue(CamaroArena& arena, TemplateValue& value)
 		value.number_path.data = path.data + 7;
 		value.number_path.size = path.size - 8;
 		value.fast_number = isSimpleNavPath(value.number_path);
-		value.number_path_absolute = !value.number_path.empty() && value.number_path.data[0] == '/';
 		if (value.fast_number)
 		{
 			bool valid = false;

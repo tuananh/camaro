@@ -9,12 +9,22 @@
  * back to the DOM-based evaluator.
  */
 
-import { decodeEntities, ParseState, readName, skipDeclaration, XML_WHITESPACE } from "./xml";
 import {
-	asDouble,
+	decodeAttributeValue,
+	decodeEntities,
+	normalizeNewlines,
+	ParseState,
+	readName,
+	skipDeclaration,
+	XML_WHITESPACE,
+} from "./xml";
+import { stringToNumber } from "./xpath";
+import {
 	isSimpleNavPath,
+	NavPath,
 	parseNameEqualsText,
 	parseNavPath,
+	SIMPLE_NAME,
 	TemplateNode,
 } from "./template";
 
@@ -51,11 +61,10 @@ interface PendingCapture {
 	valueKind: "string" | "number" | "boolean";
 	booleanRight?: string;
 	targetSeen: boolean;
-	textCaptured: boolean;
 }
 
-/** An open element whose string-value, all of its descendant text, is compared when it closes. */
-interface BooleanTest {
+/** An open element whose string-value, all of its descendant text, is used when it closes. */
+interface TextCapture {
 	capture: PendingCapture;
 	depth: number;
 	text: string;
@@ -247,7 +256,7 @@ function compileStreamValue(
 		return makeArray(path, item);
 	}
 
-	if (template.kind === "string") return compileStreamScalar(template.value);
+	if (template.kind === "string") return compileStreamScalar(template.value, contextIsDocument);
 	return null;
 }
 
@@ -261,25 +270,21 @@ function compileStreamItem(template: TemplateNode): StreamItem | null {
 		}
 		return { kind: "object", members };
 	}
-	if (template.kind === "string") return compileStreamScalar(template.value);
+	if (template.kind === "string") return compileStreamScalar(template.value, false);
 	return null;
 }
 
 function compileArrayPath(value: string, contextIsDocument: boolean): StreamPath | null {
-	if (isSimpleNavPath(value)) {
-		const nav = parseNavPath(value);
-		if (nav && nav.attribute === null && nav.segments.length > 0) {
-			return { kind: "nav", segments: nav.segments };
-		}
-		return null;
+	const nav = parseStreamNavPath(value, contextIsDocument);
+	if (nav && nav.attribute === null && nav.segments.length > 0) {
+		return { kind: "nav", segments: nav.segments };
 	}
 
 	if (value.length >= 3 && value.startsWith("//") && value.indexOf("/", 2) === -1) {
 		const name = value.slice(2);
 		// A `//name` path is streamed only from the document context; nested
-		// uses fall back to the DOM evaluator (which is also the C++ fast path
-		// boundary in practice).
-		if (contextIsDocument && /^[A-Za-z0-9_@-]+$/.test(name)) {
+		// uses fall back to the DOM evaluator.
+		if (contextIsDocument && SIMPLE_NAME.test(name)) {
 			return { kind: "descendant", name };
 		}
 	}
@@ -287,22 +292,26 @@ function compileArrayPath(value: string, contextIsDocument: boolean): StreamPath
 	return null;
 }
 
-function compileStreamScalar(value: string): StreamScalar | null {
+/** Absolute paths are streamed only from the document; elsewhere they fall back to the DOM evaluator. */
+function parseStreamNavPath(value: string, contextIsDocument: boolean): NavPath | null {
+	if (!isSimpleNavPath(value)) return null;
+	const nav = parseNavPath(value);
+	return nav && nav.absolute && !contextIsDocument ? null : nav;
+}
+
+function compileStreamScalar(value: string, contextIsDocument: boolean): StreamScalar | null {
 	if (value.length === 0) return { kind: "empty" };
 	if (value[0] === "#") return { kind: "const", value: value.slice(1) };
 
 	if (value.startsWith("number(") && value.length >= 9 && value.endsWith(")")) {
-		const inner = value.slice(7, -1);
-		if (isSimpleNavPath(inner)) {
-			const nav = parseNavPath(inner);
-			if (nav && (nav.segments.length > 0 || nav.attribute !== null)) {
-				return {
-					kind: "path",
-					valueKind: "number",
-					segments: nav.segments,
-					attribute: nav.attribute,
-				};
-			}
+		const nav = parseStreamNavPath(value.slice(7, -1), contextIsDocument);
+		if (nav && (nav.segments.length > 0 || nav.attribute !== null)) {
+			return {
+				kind: "path",
+				valueKind: "number",
+				segments: nav.segments,
+				attribute: nav.attribute,
+			};
 		}
 		return null;
 	}
@@ -314,16 +323,14 @@ function compileStreamScalar(value: string): StreamScalar | null {
 		return null;
 	}
 
-	if (isSimpleNavPath(value)) {
-		const nav = parseNavPath(value);
-		if (nav && (nav.segments.length > 0 || nav.attribute !== null)) {
-			return {
-				kind: "path",
-				valueKind: "string",
-				segments: nav.segments,
-				attribute: nav.attribute,
-			};
-		}
+	const nav = parseStreamNavPath(value, contextIsDocument);
+	if (nav && (nav.segments.length > 0 || nav.attribute !== null)) {
+		return {
+			kind: "path",
+			valueKind: "string",
+			segments: nav.segments,
+			attribute: nav.attribute,
+		};
 	}
 
 	return null;
@@ -335,26 +342,18 @@ function compileStreamScalar(value: string): StreamScalar | null {
 
 export function streamTransform(source: string, plan: StreamPlan): unknown {
 	if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
+	source = normalizeNewlines(source);
 
 	const state: ParseState = { source, position: 0, order: 0, nameHash: 0 };
 	const length = source.length;
 	const elementStack: string[] = [];
-	const textCaptures: Record<number, PendingCapture[]> = {};
-	let textCaptureCount = 0;
-	const booleanTests: BooleanTest[] = [];
+	const textCaptures: TextCapture[] = [];
 	const objectFrames: ObjectFrame[] = [];
 	let rootArray: ArrayFrame | null = null;
 	const maxRel = collectMaxRel(plan, 0);
 	const nameBits = getNameBits(plan);
 
 	let sawRootElement = false;
-
-	const registerTextCapture = (depth: number, capture: PendingCapture): void => {
-		const list = textCaptures[depth];
-		if (list) list.push(capture);
-		else textCaptures[depth] = [capture];
-		textCaptureCount++;
-	};
 
 	const pushToBucket = <T>(buckets: (T[] | undefined)[], key: number, value: T): void => {
 		const list = buckets[key];
@@ -400,7 +399,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 					scalar.valueKind === "number"
 						? found === null
 							? Number.NaN
-							: asDouble(found)
+							: stringToNumber(found)
 						: found === null
 							? ""
 							: found,
@@ -414,7 +413,6 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 				attribute: scalar.attribute,
 				valueKind: scalar.valueKind,
 				targetSeen: false,
-				textCaptured: false,
 			});
 			return;
 		}
@@ -427,7 +425,6 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			valueKind: "boolean",
 			booleanRight: scalar.right,
 			targetSeen: false,
-			textCaptured: false,
 		});
 	};
 
@@ -498,20 +495,8 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		}
 	};
 
-	const assignCaptureText = (capture: PendingCapture, value: string): void => {
-		if (capture.valueKind === "string") writeSlot(capture.slot, value);
-		else writeSlot(capture.slot, asDouble(value));
-	};
-
 	const addText = (value: string): void => {
-		for (const test of booleanTests) test.text += value;
-		const captures = textCaptureCount > 0 ? textCaptures[elementStack.length] : undefined;
-		if (!captures) return;
-		for (const capture of captures) {
-			if (capture.textCaptured) continue;
-			capture.textCaptured = true;
-			assignCaptureText(capture, value);
-		}
+		for (const capture of textCaptures) capture.text += value;
 	};
 
 	const collectMatches = (
@@ -608,46 +593,36 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 		attributes: Attr[] | null,
 	): void => {
 		for (const capture of captures) {
-			if (capture.valueKind === "boolean") {
-				booleanTests.push({ capture, depth, text: "" });
-				continue;
-			}
-			capture.targetSeen = true;
-
 			if (capture.attribute !== null) {
+				// Keep looking in the next elements when this one lacks the attribute.
 				const found = findAttr(attributes, capture.attribute);
+				if (found === null) continue;
+				capture.targetSeen = true;
 				writeSlot(
 					capture.slot,
-					capture.valueKind === "number"
-						? found === null
-							? Number.NaN
-							: asDouble(found)
-						: found === null
-							? ""
-							: found,
+					capture.valueKind === "number" ? stringToNumber(found) : found,
 				);
-			} else {
-				if (capture.valueKind === "number") writeSlot(capture.slot, 0);
-				registerTextCapture(depth, capture);
+				continue;
 			}
+
+			// A boolean is true when any of the elements matches.
+			if (capture.valueKind !== "boolean") capture.targetSeen = true;
+			textCaptures.push({ capture, depth, text: "" });
 		}
 
 		for (const array of arrays) createArrayItem(array, depth, attributes);
 	};
 
 	const closeElement = (depth: number): void => {
-		while (booleanTests.length > 0 && booleanTests[booleanTests.length - 1].depth === depth) {
-			const { capture, text } = booleanTests.pop()!;
-			if (text === capture.booleanRight) {
+		while (textCaptures.length > 0 && textCaptures[textCaptures.length - 1].depth === depth) {
+			const { capture, text } = textCaptures.pop()!;
+			if (capture.valueKind === "string") {
+				writeSlot(capture.slot, text);
+			} else if (capture.valueKind === "number") {
+				writeSlot(capture.slot, stringToNumber(text));
+			} else if (text === capture.booleanRight) {
 				writeSlot(capture.slot, true);
 				capture.targetSeen = true;
-			}
-		}
-		if (textCaptureCount > 0) {
-			const list = textCaptures[depth];
-			if (list) {
-				textCaptureCount -= list.length;
-				delete textCaptures[depth];
 			}
 		}
 		while (objectFrames.length > 0 && objectFrames[objectFrames.length - 1].depth === depth) {
@@ -696,7 +671,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			state.position = valueEnd + 1;
 			attributes.push({
 				name: attributeName,
-				value: rawValue.indexOf("&") === -1 ? rawValue : decodeEntities(rawValue),
+				value: decodeAttributeValue(rawValue),
 			});
 		}
 
@@ -772,10 +747,7 @@ export function streamTransform(source: string, plan: StreamPlan): unknown {
 			const nextTag = source.indexOf("<", position);
 			const end = nextTag === -1 ? length : nextTag;
 
-			if (
-				booleanTests.length > 0 ||
-				(textCaptureCount > 0 && textCaptures[elementStack.length])
-			) {
+			if (textCaptures.length > 0) {
 				let hasText = false;
 				for (let index = position; index < end; index++) {
 					const code = source.charCodeAt(index);

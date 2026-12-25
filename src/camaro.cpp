@@ -20,7 +20,7 @@
 #include <time.h>
 #include <wchar.h>
 
-static const unsigned int kParseOptions = pugi::parse_cdata | pugi::parse_escapes;
+static const unsigned int kParseOptions = pugi::parse_cdata | pugi::parse_escapes | pugi::parse_eol | pugi::parse_wconv_attribute;
 
 struct XPathEntry
 {
@@ -327,22 +327,80 @@ static pugi::xml_node contextNode(const pugi::xpath_node& node)
 	return node.node();
 }
 
-static pugi::xml_node followSimplePath(pugi::xml_node context, const TemplateValue& value)
+/** The document that the context belongs to; attributes have no node of their own. */
+static pugi::xml_node documentNode(const pugi::xpath_node& context)
 {
-	for (PathSegment* segment = value.path_segments; context && segment; segment = segment->next)
-		context = context.child(segment->name);
-	return context;
+	return context.node() ? context.node().root() : context.parent().root();
 }
 
-static double followNumberPath(pugi::xml_node context, const TemplateValue& value)
+static pugi::xml_node pathStart(const pugi::xpath_node& context, const TemplateValue& path)
 {
-	pugi::xml_node target = followSimplePath(context, value);
-	if (value.path_has_attribute)
+	return path.path_absolute ? documentNode(context) : contextNode(context);
+}
+
+/** Find the first node of a simple path in document order, looking into every matching parent. */
+static pugi::xpath_node findSimplePath(pugi::xml_node node, const TemplateValue& path, const PathSegment* segment)
+{
+	if (!segment)
 	{
-		pugi::xml_attribute attribute = target.attribute(value.attribute_segment.name);
-		return attribute ? attribute.as_double() : cachedNan();
+		if (!path.path_has_attribute)
+			return pugi::xpath_node(node);
+		pugi::xml_attribute attribute = node.attribute(path.attribute_segment.name);
+		return attribute ? pugi::xpath_node(attribute, node) : pugi::xpath_node();
 	}
-	return target ? target.text().as_double() : cachedNan();
+
+	for (pugi::xml_node child = node.child(segment->name); child; child = child.next_sibling(segment->name))
+	{
+		pugi::xpath_node result = findSimplePath(child, path, segment->next);
+		if (result)
+			return result;
+	}
+	return pugi::xpath_node();
+}
+
+/** Get the XPath string-value without copying it. Returns null when it has to be joined from several nodes. */
+static const wchar_t* directStringValue(const pugi::xpath_node& target)
+{
+	if (target.attribute())
+		return target.attribute().value();
+
+	pugi::xml_node child = target.node().first_child();
+	if (!child)
+		return L"";
+	bool is_text = child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata;
+	return is_text && !child.next_sibling() ? child.value() : 0;
+}
+
+static bool isXmlSpace(wchar_t c)
+{
+	return c == L' ' || c == L'\t' || c == L'\n' || c == L'\r';
+}
+
+static bool isDigit(wchar_t c)
+{
+	return c >= L'0' && c <= L'9';
+}
+
+/** XPath number(): an optional minus sign and a decimal number, where wcstod() also takes prefixes, exponents and hex. */
+static double stringToNumber(const wchar_t* text)
+{
+	while (isXmlSpace(*text))
+		++text;
+
+	const wchar_t* end = text;
+	if (*end == L'-')
+		++end;
+	if (!isDigit(end[0]) && (end[0] != L'.' || !isDigit(end[1])))
+		return cachedNan();
+	while (isDigit(*end))
+		++end;
+	if (*end == L'.')
+		++end;
+	while (isDigit(*end))
+		++end;
+	while (isXmlSpace(*end))
+		++end;
+	return *end ? cachedNan() : wcstod(text, 0);
 }
 
 /** Compare the XPath string-value of an element, i.e. all of its descendant text, without building it. */
@@ -389,23 +447,15 @@ static camaro_status writeXPathString(camaro_context& context, TemplateEntry& tr
 	}
 	if (value.simple_nav_path)
 	{
-		pugi::xml_node target = followSimplePath(contextNode(node), value);
+		pugi::xpath_node target = findSimplePath(pathStart(node, value), value, value.path_segments);
 		if (!target)
 		{
 			writer.writeEmptyString();
 			return writer.status();
 		}
-		if (value.path_has_attribute)
-		{
-			pugi::xml_attribute result = target.attribute(value.attribute_segment.name);
-			if (!result)
-			{
-				writer.writeEmptyString();
-				return writer.status();
-			}
-			return writeWideString(context, writer, result.value(), wcslen(result.value()));
-		}
-		return writeWideString(context, writer, target.child_value(), wcslen(target.child_value()));
+		const wchar_t* text = directStringValue(target);
+		if (text)
+			return writeWideString(context, writer, text, wcslen(text));
 	}
 
 	pugi::xpath_query* query = 0;
@@ -434,8 +484,13 @@ static camaro_status queryNumber(camaro_context& context, TemplateEntry& transfo
 {
 	if (value.fast_number)
 	{
-		result = followNumberPath(contextNode(node), value);
-		return CAMARO_STATUS_OK;
+		pugi::xpath_node target = findSimplePath(pathStart(node, value), value, value.path_segments);
+		const wchar_t* text = target ? directStringValue(target) : L"";
+		if (text)
+		{
+			result = stringToNumber(text);
+			return CAMARO_STATUS_OK;
+		}
 	}
 	pugi::xpath_query* query = 0;
 	camaro_status status = getQuery(context, transform_template, value.string, query);
@@ -537,9 +592,9 @@ static camaro_status writeArray(camaro_context& context, TemplateEntry& transfor
 
 	camaro_status status = CAMARO_STATUS_OK;
 	if (path.simple_nav_path && !path.path_has_attribute)
-		status = visitSimplePath(context, transform_template, contextNode(node), path, path.path_segments, inner, writer, has_nan);
+		status = visitSimplePath(context, transform_template, pathStart(node, path), path, path.path_segments, inner, writer, has_nan);
 	else if (path.simple_descendant_name)
-		status = visitDescendants(context, transform_template, contextNode(node), path, inner, writer, has_nan);
+		status = visitDescendants(context, transform_template, documentNode(node), path, inner, writer, has_nan);
 	else
 	{
 		pugi::xpath_query* query = 0;
