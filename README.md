@@ -1,208 +1,269 @@
 # camaro
 
-> camaro is a Node.js library that transform XML to JSON, using Node.js bindings to a native XML parser [pugixml](http://pugixml.org/) - one of the fastest XML parsers around.
+[![npm](https://img.shields.io/npm/v/camaro)](https://www.npmjs.com/package/camaro)
+[![downloads](https://img.shields.io/npm/dm/camaro)](https://www.npmjs.com/package/camaro)
+[![CI](https://github.com/tuananh/camaro/actions/workflows/ci.yaml/badge.svg)](https://github.com/tuananh/camaro/actions/workflows/ci.yaml)
+[![license](https://img.shields.io/npm/l/camaro)](LICENSE)
 
-[![npm](https://raster.shields.io/npm/v/camaro)](https://npm.im/camaro)
-![Build status](https://github.com/tuananh/camaro/actions/workflows/ci.yaml/badge.svg)
-[![npm](https://raster.shields.io/npm/dt/camaro)](https://npm.im/camaro)
-[![license](https://raster.shields.io/npm/l/camaro)](https://npm.im/camaro)
+> camaro is a Node.js library that transforms XML to JSON, using
+> [pugixml](https://pugixml.org), one of the fastest XML parsers around, compiled
+> to WebAssembly.
 
-## 🤘 Features
+Describe the output you want with a template of
+[XPath](https://developer.mozilla.org/en-US/docs/Web/XPath) expressions, and
+camaro reads only those fields.
 
-* Transform XML to JSON: transform only properties you're interested in. Output is ready to use JS object.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="intro-dark.png">
+  <img alt="An XML document, a template and the resulting object" src="intro.png">
+</picture>
 
-* Written in C++ and compiled down to WebAssembly, so no re-compilation needed.
-
-* Works on all major platforms (Linux, macOS, Windows).
-
-* It's pretty fast on large XML strings. We leverage [pugixml](http://pugixml.org) through our own fork.
-
-* Scale well with multi-core processors by the use of `worker_threads` pool.
-
-## 🔥 Benchmark
-
-```
-benchmark                   avg (min … max) p75 / p99    (min … top 1%)
-------------------------------------------- -------------------------------
-camaro v6                     98.94 µs/iter  97.94 µs █▆
-                     (93.24 µs … 358.99 µs) 140.47 µs ██
-                    (280.00  b … 537.55 kb)  11.69 kb ██▅▅▄▂▂▂▁▁▁▁▁▂▁▁▁▁▁▁
-
-txml                         491.71 µs/iter 485.85 µs █
-                      (478.64 µs … 845.79 µs) 737.81 µs █▄
-                    ( 13.47 kb …   1.15 mb) 307.81 kb ██▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-
-fast-xml-parser                2.63 ms/iter   2.59 ms  █
-                        (2.32 ms … 4.78 ms)   4.14 ms ▂█▇▂
-                    (101.15 kb …   4.24 mb)   2.44 mb ████▃▁▂▁▁▁▂▂▂▂▂▃▂▁▂▂▁
-
-xml2js                         3.58 ms/iter   3.51 ms █
-                        (3.45 ms … 5.20 ms)   4.56 ms █▇
-                    (193.28 kb …   3.18 mb)   1.74 mb ██▃▁▂▂▁▁▂▃▁▂▁▂▂▁▁▁▁▁
-
-xml-js                         2.49 ms/iter   2.47 ms  █
-                        (2.43 ms … 3.05 ms)   2.94 ms  █▃
-                    (422.69 kb …   1.87 mb)   1.26 mb ▂██▂▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-
-summary
-  camaro v6
-   5.27x faster than txml
-   25.78x faster than xml-js
-   24.21x faster than fast-xml-parser
-   37.02x faster than xml2js
-```
-
-The XML file is an actual XML response from the Expedia API. I just deleted some nodes to change its size for benchmarking.
-
-For complete benchmark, see [benchmark](benchmark/).
-
-* Please note that **this is an unfair game for camaro** because it only transforms the fields specified in the template.
-The whole reason for me creating this is because most of the time, I'm just interested in some of the data in the whole XML mess.
-* 🚧 Performance on small XML strings will probably be worse than pure JavaScript implementations. If your use cases consists of small XML strings only, you probably don't need this.
-
-![intro](intro.png)
+- **Fast on large documents.** Only the fields in the template are turned into
+  JavaScript values.
+- **Nothing to compile.** The package has no native addon and no runtime
+  dependencies, and works on Linux, macOS and Windows.
+- **Uses all your cores.** Concurrent calls are spread over a pool of worker
+  threads.
+- **Typed results.** The TypeScript type of the result is inferred from the
+  template.
 
 ## Installation
 
 ```sh
-pnpm add camaro
-# npm install camaro
+npm install camaro
 ```
 
-## Usage
+camaro needs Node.js 20 or later.
 
-You can use our custom template format powered by [XPath](https://developer.mozilla.org/en-US/docs/Web/XPath).
-
-We also introduce some custom syntax such as:
-
-* if a path starts with `#`, that means it's a constant. E.g, `#1234` will return `1234`
-* if a path is empty, return blank
-* Some string manipulation functions which are not availble in XPath 1.0, such as `lower-case`, `upper-case`, `title-case`, `camel-case`, `snake-case`, `string-join` or `raw`. Eventually, I'm hoping to add all XPath 2.0 functions but these are all that I need for now. PRs are welcome.
-
-The rest are pretty much vanilla XPath 1.0.
-
-For complete API documentation, please see [API.md](API.md)
-
-Additional examples can be found in the [examples](examples/) folder or this comprehensive [blog post](https://mdleom.com/blog/2020/01/20/how-to-use-camaro-xml/) by Ming Di Leom.
+## Quick start
 
 ```js
-const { transform, prettyPrint } = require('camaro')
+import { transform } from 'camaro'
 
 const xml = `
-    <players>
-        <player jerseyNumber="10">
-            <name>wayne rooney</name>
-            <isRetired>false</isRetired>
-            <yearOfBirth>1985</yearOfBirth>
-        </player>
-        <player jerseyNumber="7">
-            <name>cristiano ronaldo</name>
-            <isRetired>false</isRetired>
-            <yearOfBirth>1985</yearOfBirth>
-        </player>
-        <player jerseyNumber="7">
-            <name>eric cantona</name>
-            <isRetired>true</isRetired>
-            <yearOfBirth>1966</yearOfBirth>
-        </player>
-    </players>
-`
-
-/**
- * the template can be an object or an array depends on what output you want the XML to be transformed to.
- * 
- * ['players/player', {name, ...}] means that: Get all the nodes with this XPath expression `players/player`.
- *      - the first param is the XPath path to get all the XML nodes.
- *      - the second param is a string or an object that describe the shape of the array element and how to get it.
- * 
- * For each of those XML node
- *      - call the XPath function `title-case` on field `name` and assign it to `name` field of the output.
- *      - get the attribute `jerseyNumber` from XML node player
- *      - get the `yearOfBirth` attribute from `yearOfBirth` and cast it to number.
- *      - cast `isRetired` to true if its string value equals to "true", and false otherwise.
- */
-
-const template = ['players/player', {
-    name: 'title-case(name)',
-    jerseyNumber: '@jerseyNumber',
-    yearOfBirth: 'number(yearOfBirth)',
-    isRetired: 'boolean(isRetired = "true")'
-}]
-
-;(async function () {
-    const result = await transform(xml, template)
-    console.log(result)
-
-    const prettyStr = await prettyPrint(xml, { indentSize: 4})
-    console.log(prettyStr)
-})()
-```
-
-Output of `transform()`
-
-```
-[
-    {
-        name: 'Wayne Rooney',
-        jerseyNumber: 10,
-        yearOfBirth: 1985,
-        isRetired: false,
-    },
-    {
-        name: 'Cristiano Ronaldo',
-        jerseyNumber: 7,
-        yearOfBirth: 1985,
-        isRetired: false,
-    },
-    {
-        name: 'Eric Cantona',
-        jerseyNumber: 7,
-        yearOfBirth: 1966,
-        isRetired: true,
-    }
-]
-```
-
-And output of `prettyPrint()`
-
-```
 <players>
     <player jerseyNumber="10">
-        <name>Wayne Rooney</name>
+        <name>wayne rooney</name>
         <isRetired>false</isRetired>
         <yearOfBirth>1985</yearOfBirth>
     </player>
     <player jerseyNumber="7">
-        <name>Cristiano Ronaldo</name>
-        <isRetired>false</isRetired>
-        <yearOfBirth>1985</yearOfBirth>
-    </player>
-    <player jerseyNumber="7">
-        <name>Eric Cantona</name>
+        <name>eric cantona</name>
         <isRetired>true</isRetired>
         <yearOfBirth>1966</yearOfBirth>
     </player>
-</players>
+</players>`
+
+const players = await transform(xml, ['players/player', {
+    name: 'title-case(name)',
+    jerseyNumber: 'number(@jerseyNumber)',
+    yearOfBirth: 'number(yearOfBirth)',
+    isRetired: 'boolean(isRetired = "true")'
+}])
+
+console.log(players)
 ```
 
-## Similar projects
+```js
+[
+  {
+    name: 'Wayne Rooney',
+    jerseyNumber: 10,
+    yearOfBirth: 1985,
+    isRetired: false
+  },
+  {
+    name: 'Eric Cantona',
+    jerseyNumber: 7,
+    yearOfBirth: 1966,
+    isRetired: true
+  }
+]
+```
 
-- [cruftless](https://github.com/wspringer/cruftless): I personally find this project very fascinating. Its template engine is more powerful than camaro's XPath-based perhaps. You should check it out.
+With CommonJS, use `const { transform } = require('camaro')`.
+
+## Templates
+
+A template has the same shape as the output you want:
+
+| Template | Output |
+| :--- | :--- |
+| `'path/to/node'` | The text of the first matching node, or `''` if there is none |
+| `{ key: template }` | An object |
+| `['path', template]` | An array with one item per matching node; paths inside `template` start from that node |
+| `'#text'` | The constant `text` |
+| `''` | An empty string |
+
+The top level of a template must be an object or an array.
+
+Values are strings unless you convert them:
+
+| Expression | Result |
+| :--- | :--- |
+| `number(price)` | A number, or `NaN` if there is no matching node |
+| `count(//item)`, `sum(//price)`, `floor(price)`, `ceiling(price)` | A number |
+| `boolean(active = "true")` | `true` or `false` |
+
+`boolean(active)` only tells whether the node exists, so compare the text as
+above to read a flag.
+
+### String functions
+
+Expressions are XPath 1.0. camaro adds these functions:
+
+| Function | Example | Result |
+| :--- | :--- | :--- |
+| `lower-case(s)` | `lower-case("Đà Nẵng")` | `đà nẵng` |
+| `upper-case(s)` | `upper-case("Đà Nẵng")` | `ĐÀ NẴNG` |
+| `title-case(s)` | `title-case("hello world")` | `Hello World` |
+| `camel-case(s)` | `camel-case("hello world")` | `helloWorld` |
+| `snake-case(s)` | `snake-case("Hello World")` | `hello_world` |
+| `string-join(nodes, separator)` | `string-join(//tag, ", ")` | The text of all matching nodes, joined |
+| `raw(node)` | `raw(//item)` | The XML of the first matching node |
+
+### Namespaces
+
+Use the prefix as it is written in the document, or match on the local name to
+ignore it:
+
+```js
+const feed = '<s:feed xmlns:s="urn:example"><s:title>News</s:title></s:feed>'
+
+console.log(await transform(feed, {
+    withPrefix: 's:feed/s:title',
+    anyPrefix: '//*[local-name() = "title"]'
+}))
+// { withPrefix: 'News', anyPrefix: 'News' }
+```
+
+There are more examples in [examples](examples/) and in this
+[blog post](https://mdleom.com/blog/2020/01/20/how-to-use-camaro-xml/) by Ming
+Di Leom.
+
+## API
+
+All functions are asynchronous. `xml` can be a non-empty string, `Buffer`,
+`Uint8Array` or `ArrayBuffer`.
+
+### `transform(xml, template)`
+
+Returns the data described by the template.
+
+An invalid `xml` or `template` argument throws a `TypeError`, but malformed XML
+and invalid XPath expressions **don't throw**: they give empty results. Validate
+the output if you don't control the input.
+
+### `toJson(xml)`
+
+Converts the whole document, without a template. Attributes are in `$`, text
+next to attributes or child elements is in `_text`, and repeated elements become
+arrays.
+
+```js
+import { toJson } from 'camaro'
+
+const book = '<book id="1"><title>Dune</title><tag>a</tag><tag>b</tag></book>'
+
+console.log(await toJson(book))
+// { book: { '$': { id: '1' }, title: 'Dune', tag: [ 'a', 'b' ] } }
+```
+
+### `prettyPrint(xml, options?)`
+
+Returns the formatted XML. `indentSize` is the number of spaces per level (2 by
+default).
+
+```js
+import { prettyPrint } from 'camaro'
+
+const compact = '<book><title>Dune</title></book>'
+
+console.log(await prettyPrint(compact, { indentSize: 4 }))
+// <book>
+//     <title>Dune</title>
+// </book>
+```
+
+### `destroy()`
+
+Waits for pending work and stops the worker threads. You rarely need it, because
+idle workers don't keep the process alive.
+
+## Configuration
+
+Set these environment variables before camaro is loaded:
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `CAMARO_POOL_SIZE` | 1.5 × available CPUs | Maximum number of worker threads |
+| `CAMARO_IDLE_TIMEOUT` | `10000` | Milliseconds before an idle worker stops, or `Infinity` |
+| `CAMARO_FORCE_SINGLE_THREAD` | `false` | Set to `true` to run everything on the main thread |
+
+A call made while no other is running stays on the main thread, because moving
+it to a worker would cost more than it saves. The pool is used for concurrent
+calls.
+
+## Benchmark
+
+Extracting hotel data from a 60 KB response of the Expedia API, on an Apple M4
+with Node.js 26:
+
+| Library | Average time | Compared to camaro |
+| :--- | :--- | :--- |
+| **camaro** | **57 µs** | |
+| camaro-ts | 68 µs | 1.2× slower |
+| txml | 181 µs | 3.1× slower |
+| xml-js | 878 µs | 15× slower |
+| fast-xml-parser | 996 µs | 17× slower |
+| xml2js | 1,140 µs | 20× slower |
+
+This is not a like-for-like comparison: camaro reads only the fields in the
+template, while the other libraries convert the whole document. That is also the
+reason to use it when you need only part of a large document. For small
+documents, a pure JavaScript parser may be just as good.
+
+Run it yourself with the scripts in [benchmark](benchmark/).
+
+## camaro-ts
+
+[camaro-ts](ts/) is a port to plain TypeScript with the same API and templates,
+for environments where WebAssembly is not an option:
+
+```sh
+npm install camaro-ts
+```
 
 ## Used by
 
-- https://github.com/dsifford/academic-bloggers-toolkit
-- https://github.com/hexojs/hexo-generator-sitemap
-- https://github.com/hexojs/hexo-generator-feed
-- https://github.com/hexojs/hexo-migrator-wordpress
-- https://github.com/fengkx/NodeRSSBot
+- [NodeRSSBot](https://github.com/fengkx/NodeRSSBot)
+- [hexo-migrator-wordpress](https://github.com/hexojs/hexo-migrator-wordpress)
+- [hexo-migrator-rss](https://github.com/hexojs/hexo-migrator-rss)
 
-...
+## Deployment
 
-## Stargazers over time
+camaro loads `dist/camaro.wasm` at run time. If you bundle your app or copy only
+some of its files, include that file too.
+
+## Similar projects
+
+- [cruftless](https://github.com/wspringer/cruftless) has a template engine that
+  may be more powerful than camaro's XPath templates.
+
+## Contributing
+
+Bug reports and pull requests are welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) to set up a development environment.
 
 [![Stargazers over time](https://starchart.cc/tuananh/camaro.svg)](https://starchart.cc/tuananh/camaro)
 
-## Licence
+## License
 
-[The MIT License](LICENSE)
+[MIT](LICENSE)
+
+<!-- markdownlint-configure-file
+{
+  "MD013": { "tables": false },
+  "MD033": { "allowed_elements": ["picture", "source", "img"] }
+}
+-->
