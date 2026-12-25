@@ -1,7 +1,8 @@
 # Changelog
 
 Releases before this file are described on the
-[releases page](https://github.com/tuananh/camaro/releases).
+[releases page](https://github.com/tuananh/camaro/releases). A change to the value
+or type of a result is a breaking change, unless it fixes a regression.
 
 ## Unreleased (next major)
 
