@@ -12,6 +12,36 @@ import { compileStreamPlan, StreamPlan, streamTransform } from "./stream";
 
 export type XmlInput = string | Uint8Array | ArrayBuffer;
 
+/** Whether `=`, `<`, `>`, `and` or `or` is used outside of brackets and quotes. */
+type HasComparison<
+	T extends string,
+	Depth extends unknown[] = [],
+	Quote extends string = "",
+> = T extends `${infer Char}${infer Rest}`
+	? Quote extends ""
+		? Char extends '"' | "'"
+			? HasComparison<Rest, Depth, Char>
+			: Char extends "(" | "["
+				? HasComparison<Rest, [...Depth, 0]>
+				: Char extends ")" | "]"
+					? HasComparison<Rest, Depth extends [unknown, ...infer Outer] ? Outer : []>
+					: Depth extends []
+						? Char extends "=" | "<" | ">"
+							? true
+							: T extends ` and ${string}` | ` or ${string}`
+								? true
+								: HasComparison<Rest, Depth>
+						: HasComparison<Rest, Depth>
+		: HasComparison<Rest, Depth, Char extends Quote ? "" : Quote>
+	: false;
+
+/** `count(a)` is a number, but `count(a) > 1` is a boolean. */
+type NumberOrComparison<T> = T extends `${string}${"=" | "<" | ">" | " and " | " or "}${string}`
+	? HasComparison<T> extends true
+		? boolean
+		: number
+	: number;
+
 type Mapped<T> = T extends readonly []
 	? []
 	: T extends ""
@@ -42,7 +72,7 @@ type Mapped<T> = T extends readonly []
 						| `string-length(${string}`
 						| `position(${string}`
 						| `last(${string}`
-				? number
+				? NumberOrComparison<T>
 				: T extends string
 					? string
 					: T extends readonly [string, infer X]

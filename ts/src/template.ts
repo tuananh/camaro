@@ -16,6 +16,7 @@ import {
 	evaluateNumber,
 	evaluateString,
 	Expression,
+	isComparison,
 	itemStringValue,
 	parseXPath,
 	stringToNumber,
@@ -292,14 +293,17 @@ type ScalarReturnType = "string" | "number" | "boolean";
 
 // Expressions that start with one of these give a number or a boolean.
 const NUMBER_FUNCTION =
-	/^(?:count|ceiling|floor|round|sum|abs|min|max|avg|string-length|position|last)\(/;
-const BOOLEAN_FUNCTION = /^(?:not|true|false|contains|starts-with|ends-with|lang|exists|empty)\(/;
+	/^(?:number|count|ceiling|floor|round|sum|abs|min|max|avg|string-length|position|last)\(/;
+const BOOLEAN_FUNCTION =
+	/^(?:boolean|not|true|false|contains|starts-with|ends-with|lang|exists|empty)\(/;
 
 function returnType(path: string): ScalarReturnType {
-	if (NUMBER_FUNCTION.test(path)) return "number";
-	if (path.startsWith("number(") && path.length >= 9 && path.endsWith(")")) return "number";
+	// `count(a) > 1` starts with a number function, but the whole expression is a boolean.
+	if (NUMBER_FUNCTION.test(path)) {
+		const parsed = expression(path);
+		return parsed && isComparison(parsed) ? "boolean" : "number";
+	}
 	if (BOOLEAN_FUNCTION.test(path)) return "boolean";
-	if (path.startsWith("boolean(") && path.length >= 10 && path.endsWith(")")) return "boolean";
 	return "string";
 }
 
@@ -334,7 +338,10 @@ export function parseNameEqualsText(inner: string): { name: string; text: string
 }
 
 function evaluateBooleanScalar(path: string, context: XPathContext): boolean {
-	const bare = path.startsWith("boolean(") ? parseNameEqualsText(path.slice(8, -1)) : null;
+	const bare =
+		path.startsWith("boolean(") && path.endsWith(")")
+			? parseNameEqualsText(path.slice(8, -1))
+			: null;
 	if (bare && (bare.text === "true" || bare.text === "false"))
 		path = `boolean(${bare.name} = "${bare.text}")`;
 

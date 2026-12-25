@@ -106,6 +106,7 @@ Values are strings unless you convert them:
 | `min(//price)`, `max(//price)`, `avg(//price)`, `abs(change)` | A number |
 | `round(price)`, `string-length(name)` | A number |
 | `boolean(active = "true")` | `true` or `false` |
+| `count(//item) > 1`, `string-length(name) = 5` | `true` or `false` |
 | `exists(//item)`, `empty(//item)`, `not(//item)` | `true` or `false` |
 | `contains(name, "a")`, `starts-with(name, "a")`, `ends-with(name, "a")` | `true` or `false` |
 

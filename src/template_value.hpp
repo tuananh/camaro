@@ -87,6 +87,7 @@ struct TemplateValue
 	TemplateItem* items_tail;
 	size_t item_count;
 	ReturnType return_type;
+	bool starts_with_number_function;
 	bool simple_nav_path;
 	bool path_absolute;
 	PathSegment* path_segments;

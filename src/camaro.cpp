@@ -513,6 +513,20 @@ static camaro_status queryBoolean(camaro_context& context, TemplateEntry& transf
 	return status;
 }
 
+/** `count(a) > 1` starts with a number function, but the result of the whole expression is a boolean. */
+static camaro_status isComparison(camaro_context& context, TemplateEntry& transform_template, const TemplateValue& value, bool& result)
+{
+	result = false;
+	if (!value.starts_with_number_function || value.fast_number)
+		return CAMARO_STATUS_OK;
+
+	pugi::xpath_query* query = 0;
+	camaro_status status = getQuery(context, transform_template, value.string, query);
+	if (status == CAMARO_STATUS_OK)
+		result = query->return_type() == pugi::xpath_type_boolean;
+	return status;
+}
+
 static camaro_status writeValue(camaro_context& context, TemplateEntry& transform_template, const pugi::xpath_node& node, const TemplateValue& value, JsonWriter& writer, bool& has_nan);
 
 static camaro_status writeArrayItem(camaro_context& context, TemplateEntry& transform_template, const pugi::xpath_node& node, const TemplateValue& inner, JsonWriter& writer, bool& has_nan)
@@ -635,19 +649,25 @@ static camaro_status writeValue(camaro_context& context, TemplateEntry& transfor
 		writer.writeEmptyString();
 		return writer.status();
 	}
+
+	bool comparison = false;
+	camaro_status status = isComparison(context, transform_template, value, comparison);
+	if (status != CAMARO_STATUS_OK)
+		return status;
+
 	if (value.return_type == TemplateValue::kReturnString)
 		return writeXPathString(context, transform_template, node, value, writer);
-	if (value.return_type == TemplateValue::kReturnNumber)
+	if (value.return_type == TemplateValue::kReturnNumber && !comparison)
 	{
 		double number = 0;
-		camaro_status status = queryNumber(context, transform_template, node, value, number);
+		status = queryNumber(context, transform_template, node, value, number);
 		if (status == CAMARO_STATUS_OK)
 			writer.writeNumber(number, has_nan);
 		return status == CAMARO_STATUS_OK ? writer.status() : status;
 	}
 
 	bool boolean = false;
-	camaro_status status = queryBoolean(context, transform_template, node, value, boolean);
+	status = queryBoolean(context, transform_template, node, value, boolean);
 	if (status == CAMARO_STATUS_OK)
 		writer.writeBool(boolean);
 	return status == CAMARO_STATUS_OK ? writer.status() : status;

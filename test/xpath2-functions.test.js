@@ -143,6 +143,59 @@ t.test("string-length() gives a number", async (t) => {
 	t.end();
 });
 
+t.test("comparisons that start with a number function give booleans", async (t) => {
+	await check(t, [
+		["count(r/v) = 3", true],
+		["count(r/v) != 3", false],
+		["count(r/v)>3", false],
+		["count(r/v) >= 3 and count(r/g) = 2", true],
+		["count(r/missing) or count(r/v)", true],
+		["sum(r/v) < 0", false],
+		["string-length(r/name) > 1", true],
+		["string-length(r/name) = 1", false],
+		["position() = 1", true],
+		["last() > 1", false],
+		["max(r/v) = 10", true],
+		["max(r/missing) = 1", false],
+		["number(r/v) > 5", true],
+		["number(r/v) = number(r/v[2])", false],
+		["count(r/v) + 1", 4],
+		["count(r/v[. > 5])", 2],
+		["count(r/v[. = 10 or . < 0]) * 2", 4],
+		["count(r/*[name() = 'v'])", 3],
+		["number(r/v = 10)", 1],
+		["number(count(r/v) = 3)", 1],
+		["string(count(r/v) = 3)", "true"],
+		["boolean(count(r/v) = 3)", true],
+		["count('a') = 1", NaN],
+	]);
+	t.deepEqual(await transform(xml, ["r/g", { some: "count(n) > 0" }]), [
+		{ some: true },
+		{ some: false },
+	]);
+	t.end();
+});
+
+t.test("expressions that start with number() or boolean() keep their type", async (t) => {
+	await check(t, [
+		["number(r/v) * 2", 20],
+		["number(r/v) + 1", 11],
+		["number(r/v) div 4", 2.5],
+		["number(r/v) - number(r/v[2])", 13],
+		["number(r/v)*(r/v[2])", -30],
+		["number(r/v) ", 10],
+		["number(r/missing) + 1", NaN],
+		["number('a', 1) * 2", NaN],
+		["boolean(r/v) and r/name", true],
+		["boolean(r/missing) or r/name", true],
+		["boolean(r/missing) and r/name", false],
+		["boolean(r/v) ", true],
+		["boolean(r/v = '10') and (r/name = 'x')", false],
+		["boolean('a', 1) and r/v", false],
+	]);
+	t.end();
+});
+
 t.test("functions with a true or false result give booleans", async (t) => {
 	await check(t, [
 		["not(r/missing)", true],

@@ -649,6 +649,13 @@ class Parser {
 	}
 }
 
+const BOOLEAN_OPERATORS = new Set(["=", "!=", "<", "<=", ">", ">=", "and", "or"]);
+
+/** Whether an expression is a comparison, `and` or `or`, whose result is a boolean. */
+export function isComparison(expression: Expression): boolean {
+	return expression.type === "binary" && BOOLEAN_OPERATORS.has(expression.operator);
+}
+
 export function parseXPath(source: string): Expression | null {
 	return new Parser(source).parse();
 }

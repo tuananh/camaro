@@ -36,6 +36,20 @@ string.** `string-length("abc")` is `3`, not `'3'`, and an invalid call is
 `NaN`, not `''`. To keep the string, use `string(string-length(name))`. The
 TypeScript types change from `string` to `number`.
 
+**Comparisons that start with a number function give a boolean.** This applies to
+`count()`, `sum()`, `number()`, `string-length()` and the other functions that
+give a number, followed by `=`, `!=`, `<`, `>`, `and` or `or`:
+
+| Expression | Before | Now |
+| :--- | :--- | :--- |
+| `count(//item) > 1` | `1` or `0` | `true` or `false` |
+| `string-length(name) > 1` | `'true'` or `'false'` | `true` or `false` |
+| `number(price) > 10` | `'true'` or `'false'` | `true` or `false` |
+
+`number(price) > 10` was `1` or `0` before 6.7.1. Calculations such as
+`count(//item) + 1` do not change. To keep the old number,
+use `number(count(//item) > 1)`.
+
 **`string-join()` and `raw()` no longer accept a string or a number in place of
 nodes.** Only that part was empty before. Now the whole expression is invalid,
 as it already was for `count()` and `sum()`:
@@ -82,6 +96,14 @@ These affect 6.6.0 to 6.7.4. The results are the same as in 6.5.0 again.
 | `42` | `''` | `'42'` |
 | Windows line endings in text | `\r\n` | `\n` |
 | A newline in an attribute value | Kept | A space |
+
+These affect 6.7.1 to 6.7.4, which gave a string if anything followed the
+closing bracket of `number()` or `boolean()`:
+
+| Case | 6.7.1 to 6.7.4 | 6.7.0 and now |
+| :--- | :--- | :--- |
+| `number(price) * 2` | `'20'` | `20` |
+| `boolean(a) or b` | `'true'` | `true` |
 
 One change from 6.6.0 stays: `boolean(active = true)`, with a plain name on the
 left, compares the text of `active` with `true`. In 6.5.0 it was always `false`.
