@@ -364,7 +364,8 @@ function evaluateScalar(template: TemplateString, context: XPathContext): unknow
 	if (path.length === 0) return "";
 
 	const type = (template.returnType ??= returnType(path));
-	if (type === "number") return evaluateNumberScalar(path, context);
+	// Adding 0 turns -0 into 0, which is what camaro returns.
+	if (type === "number") return evaluateNumberScalar(path, context) + 0;
 	if (type === "boolean") return evaluateBooleanScalar(path, context);
 	return evaluateStringScalar(path, context);
 }
