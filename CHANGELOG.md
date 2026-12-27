@@ -119,6 +119,10 @@ left, compares the text of `active` with `true`. In 6.5.0 it was always `false`.
   in an array, `['distinct-values(//tag)', '.']`, or inside another function,
   `count(distinct-values(//tag))`.
 
+### Faster
+
+- Results that contain `NaN` or an infinite number.
+
 ### Also fixed
 
 - The TypeScript type of `round()` is `number`, which is what it always gave.
