@@ -48,6 +48,18 @@ struct TemplateEntry
 	XPathEntry* xpath;
 };
 
+/** An element in a list of siblings. Indexes are relative to the first element of that list. */
+struct NamedChild
+{
+	pugi::xml_node node;
+	unsigned int hash;
+	/** Index of the next sibling with the same name plus one, or 0. */
+	unsigned int next_same;
+	/** Index of the last sibling with the same name; only kept up to date on the first one. */
+	unsigned int last_same;
+	bool is_first;
+};
+
 struct camaro_context
 {
 	camaro_allocator allocator;
@@ -61,6 +73,13 @@ struct camaro_context
 	size_t xpath_scratch_capacity;
 	char* utf8_scratch;
 	size_t utf8_scratch_capacity;
+	/** The child lists of all elements being written by toJson, innermost last. */
+	NamedChild* children;
+	size_t children_size;
+	size_t children_capacity;
+	/** Hash table used while a child list is built. */
+	unsigned int* child_slots;
+	size_t child_slots_capacity;
 	pugi::xml_document inplace_document;
 };
 
@@ -485,7 +504,46 @@ static camaro_status writeXPathString(camaro_context& context, TemplateEntry& tr
 	return writeWideString(context, writer, context.xpath_scratch, required - 1);
 }
 
-static camaro_status queryNumber(camaro_context& context, TemplateEntry& transform_template, const pugi::xpath_node& node, const TemplateValue& value, double& result)
+/**
+ * Copy text that already is a JSON number, without surrounding spaces, to output. Returns its size, or 0 for
+ * anything that has to be converted: other notations, long numbers, and negative zero, which is written as 0.
+ */
+static size_t copyJsonNumber(const wchar_t* text, char* output, size_t capacity)
+{
+	while (isXmlSpace(*text))
+		++text;
+
+	const wchar_t* end = text;
+	bool negative = *end == L'-';
+	if (negative)
+		++end;
+	if (!isDigit(*end) || (*end == L'0' && isDigit(end[1])))
+		return 0;
+
+	bool is_zero = true;
+	for (; isDigit(*end); ++end)
+		is_zero = is_zero && *end == L'0';
+	if (*end == L'.')
+	{
+		++end;
+		if (!isDigit(*end))
+			return 0;
+		for (; isDigit(*end); ++end)
+			is_zero = is_zero && *end == L'0';
+	}
+
+	size_t size = static_cast<size_t>(end - text);
+	while (isXmlSpace(*end))
+		++end;
+	if (*end || size > capacity || (negative && is_zero))
+		return 0;
+
+	for (size_t i = 0; i < size; ++i)
+		output[i] = static_cast<char>(text[i]);
+	return size;
+}
+
+static camaro_status writeXPathNumber(camaro_context& context, TemplateEntry& transform_template, const pugi::xpath_node& node, const TemplateValue& value, JsonWriter& writer, bool& has_nan)
 {
 	if (value.fast_number)
 	{
@@ -493,15 +551,21 @@ static camaro_status queryNumber(camaro_context& context, TemplateEntry& transfo
 		const wchar_t* text = target ? directStringValue(target) : L"";
 		if (text)
 		{
-			result = stringToNumber(text);
-			return CAMARO_STATUS_OK;
+			char buffer[64];
+			size_t size = copyJsonNumber(text, buffer, sizeof(buffer));
+			if (size)
+				writer.writeNumberText(buffer, size);
+			else
+				writer.writeNumber(stringToNumber(text), has_nan);
+			return writer.status();
 		}
 	}
 	pugi::xpath_query* query = 0;
 	camaro_status status = getQuery(context, transform_template, value, query);
-	if (status == CAMARO_STATUS_OK)
-		result = query->evaluate_number(node);
-	return status;
+	if (status != CAMARO_STATUS_OK)
+		return status;
+	writer.writeNumber(query->evaluate_number(node), has_nan);
+	return writer.status();
 }
 
 static camaro_status queryBoolean(camaro_context& context, TemplateEntry& transform_template, const pugi::xpath_node& node, const TemplateValue& value, bool& result)
@@ -663,13 +727,7 @@ static camaro_status writeValue(camaro_context& context, TemplateEntry& transfor
 	if (return_type == TemplateValue::kReturnString)
 		return writeXPathString(context, transform_template, node, value, writer);
 	if (return_type == TemplateValue::kReturnNumber)
-	{
-		double number = 0;
-		status = queryNumber(context, transform_template, node, value, number);
-		if (status == CAMARO_STATUS_OK)
-			writer.writeNumber(number, has_nan);
-		return status == CAMARO_STATUS_OK ? writer.status() : status;
-	}
+		return writeXPathNumber(context, transform_template, node, value, writer, has_nan);
 
 	bool boolean = false;
 	status = queryBoolean(context, transform_template, node, value, boolean);
@@ -727,26 +785,96 @@ static camaro_status transformInPlace(camaro_context& context, unsigned char* xm
 	return transformDocument(context, context.inplace_document, transform_template, result);
 }
 
-static bool sameName(pugi::xml_node left, pugi::xml_node right)
+static unsigned int hashName(const wchar_t* name)
 {
-	return wcscmp(left.name(), right.name()) == 0;
+	unsigned int hash = 2166136261u;
+	for (; *name; ++name)
+		hash = (hash ^ static_cast<unsigned int>(*name)) * 16777619u;
+	return hash ^ (hash >> 15);
 }
 
-static bool hasEarlierNamedSibling(pugi::xml_node node)
+static bool ensureChildren(camaro_context& context, size_t required)
 {
-	for (pugi::xml_node previous = node.previous_sibling(); previous; previous = previous.previous_sibling())
-		if (previous.type() == pugi::node_element && sameName(previous, node))
-			return true;
-	return false;
+	if (required <= context.children_capacity)
+		return true;
+	size_t capacity = context.children_capacity ? context.children_capacity : 64;
+	while (capacity < required)
+		capacity *= 2;
+	void* memory = context.allocator.reallocate(context.allocator.user_data, context.children, capacity * sizeof(NamedChild));
+	if (!memory)
+		return false;
+	context.children = static_cast<NamedChild*>(memory);
+	context.children_capacity = capacity;
+	return true;
 }
 
-static size_t namedSiblingCount(pugi::xml_node node)
+static bool ensureChildSlots(camaro_context& context, size_t required)
 {
-	size_t count = 0;
-	for (pugi::xml_node child = node.parent().first_child(); child; child = child.next_sibling())
-		if (child.type() == pugi::node_element && sameName(child, node))
+	if (required <= context.child_slots_capacity)
+		return true;
+	void* memory = context.allocator.reallocate(context.allocator.user_data, context.child_slots, required * sizeof(unsigned int));
+	if (!memory)
+		return false;
+	context.child_slots = static_cast<unsigned int*>(memory);
+	context.child_slots_capacity = required;
+	return true;
+}
+
+/** Append the child elements of parent to context.children and link those with the same name. */
+static camaro_status collectChildren(camaro_context& context, pugi::xml_node parent, size_t& count)
+{
+	count = 0;
+	for (pugi::xml_node child = parent.first_child(); child; child = child.next_sibling())
+		if (child.type() == pugi::node_element)
 			++count;
-	return count;
+	if (!count)
+		return CAMARO_STATUS_OK;
+
+	size_t slot_count = 8;
+	while (slot_count < count * 2)
+		slot_count *= 2;
+	if (!ensureChildren(context, context.children_size + count) || !ensureChildSlots(context, slot_count))
+		return CAMARO_STATUS_OUT_OF_MEMORY;
+
+	NamedChild* children = context.children + context.children_size;
+	unsigned int* slots = context.child_slots;
+	memset(slots, 0, slot_count * sizeof(unsigned int));
+
+	unsigned int index = 0;
+	for (pugi::xml_node node = parent.first_child(); node; node = node.next_sibling())
+	{
+		if (node.type() != pugi::node_element)
+			continue;
+
+		NamedChild* child = new (&children[index]) NamedChild();
+		child->node = node;
+		child->hash = hashName(node.name());
+		child->next_same = 0;
+		child->last_same = index;
+
+		size_t slot = child->hash & (slot_count - 1);
+		while (slots[slot])
+		{
+			const NamedChild& other = children[slots[slot] - 1];
+			if (other.hash == child->hash && wcscmp(other.node.name(), node.name()) == 0)
+				break;
+			slot = (slot + 1) & (slot_count - 1);
+		}
+
+		child->is_first = slots[slot] == 0;
+		if (child->is_first)
+			slots[slot] = index + 1;
+		else
+		{
+			NamedChild& first = children[slots[slot] - 1];
+			children[first.last_same].next_same = index + 1;
+			first.last_same = index;
+		}
+		++index;
+	}
+
+	context.children_size += count;
+	return CAMARO_STATUS_OK;
 }
 
 static void trimText(const wchar_t*& data, size_t& size)
@@ -800,33 +928,38 @@ static camaro_status writeXmlElement(camaro_context& context, pugi::xml_node nod
 
 static camaro_status writeXmlChildren(camaro_context& context, pugi::xml_node parent, JsonWriter& writer)
 {
-	for (pugi::xml_node child = parent.first_child(); child; child = child.next_sibling())
+	size_t base = context.children_size;
+	size_t count = 0;
+	camaro_status status = collectChildren(context, parent, count);
+
+	for (size_t i = 0; i < count && status == CAMARO_STATUS_OK; ++i)
 	{
-		if (child.type() != pugi::node_element || hasEarlierNamedSibling(child))
+		// Copied, because writing an element can move context.children.
+		NamedChild child = context.children[base + i];
+		if (!child.is_first)
 			continue;
-		camaro_status key_status = writeWideKey(context, writer, child.name(), wcslen(child.name()));
-		if (key_status != CAMARO_STATUS_OK)
-			return key_status;
-		size_t count = namedSiblingCount(child);
-		if (count == 1)
+
+		status = writeWideKey(context, writer, child.node.name(), wcslen(child.node.name()));
+		if (status != CAMARO_STATUS_OK)
+			break;
+		if (!child.next_same)
 		{
-			camaro_status status = writeXmlElement(context, child, writer);
-			if (status != CAMARO_STATUS_OK)
-				return status;
+			status = writeXmlElement(context, child.node, writer);
+			continue;
 		}
-		else
+
+		writer.beginArray();
+		status = writeXmlElement(context, child.node, writer);
+		while (child.next_same && status == CAMARO_STATUS_OK)
 		{
-			writer.beginArray();
-			for (pugi::xml_node item = child; item; item = item.next_sibling(child.name()))
-			{
-				camaro_status status = writeXmlElement(context, item, writer);
-				if (status != CAMARO_STATUS_OK)
-					return status;
-			}
-			writer.endArray();
+			child = context.children[base + child.next_same - 1];
+			status = writeXmlElement(context, child.node, writer);
 		}
+		writer.endArray();
 	}
-	return writer.status();
+
+	context.children_size = base;
+	return status == CAMARO_STATUS_OK ? writer.status() : status;
 }
 
 static camaro_status writeXmlElement(camaro_context& context, pugi::xml_node node, JsonWriter& writer)
@@ -938,6 +1071,11 @@ camaro_status camaro_context_create(const camaro_allocator* allocator, camaro_co
 	result->xpath_scratch_capacity = 0;
 	result->utf8_scratch = 0;
 	result->utf8_scratch_capacity = 0;
+	result->children = 0;
+	result->children_size = 0;
+	result->children_capacity = 0;
+	result->child_slots = 0;
+	result->child_slots_capacity = 0;
 	*context = result;
 	return CAMARO_STATUS_OK;
 }
@@ -960,6 +1098,10 @@ void camaro_context_destroy(camaro_context* context)
 		context->allocator.free(context->allocator.user_data, context->xpath_scratch);
 	if (context->utf8_scratch)
 		context->allocator.free(context->allocator.user_data, context->utf8_scratch);
+	if (context->children)
+		context->allocator.free(context->allocator.user_data, context->children);
+	if (context->child_slots)
+		context->allocator.free(context->allocator.user_data, context->child_slots);
 	camaro_allocator allocator = context->allocator;
 	context->~camaro_context();
 	allocator.free(allocator.user_data, context);

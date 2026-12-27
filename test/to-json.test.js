@@ -271,3 +271,40 @@ t.test("toJson table: array branches are real Arrays", async (t) => {
 	}
 	t.end();
 });
+
+t.test("toJson groups repeated names in order of first appearance", async (t) => {
+	const names = Array.from({ length: 200 }, (_, i) => `n${(i * 7) % 50}`);
+	const expected = {};
+	names.forEach((name, i) => (expected[name] ??= []).push(String(i)));
+	const xml = `<r>${names.map((name, i) => `<${name}>${i}</${name}>`).join("")}</r>`;
+
+	const actual = await toJson(xml);
+	t.deepEqual(actual, { r: expected });
+	t.deepEqual(Object.keys(actual.r), Object.keys(expected), "key order");
+	t.end();
+});
+
+t.test("toJson keeps the outer list intact while it writes large nested lists", async (t) => {
+	const inner = (id) => Array.from({ length: 100 }, (_, i) => [`k${i}`, `${id}-${i}`]);
+	const row = (id) =>
+		inner(id)
+			.map(([key, value]) => `<${key}>${value}</${key}>`)
+			.join("");
+	const xml = `<r><a>${row(1)}</a><b>x</b><a>${row(2)}</a><c>${row(3)}</c><a>last</a></r>`;
+	t.deepEqual(await toJson(xml), {
+		r: {
+			a: [Object.fromEntries(inner(1)), Object.fromEntries(inner(2)), "last"],
+			b: "x",
+			c: Object.fromEntries(inner(3)),
+		},
+	});
+	t.end();
+});
+
+t.test("toJson converts deeply nested elements", async (t) => {
+	const depth = 200;
+	let value = await toJson(`${"<a>".repeat(depth)}end${"</a>".repeat(depth)}`);
+	for (let i = 0; i < depth; i++) value = value.a;
+	t.equal(value, "end");
+	t.end();
+});

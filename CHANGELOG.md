@@ -121,6 +121,9 @@ left, compares the text of `active` with `true`. In 6.5.0 it was always `false`.
 
 ### Faster
 
+- `toJson()` no longer slows down with the square of the number of child elements
+  that have different names.
+- `number(path)` on decimal numbers.
 - Results that contain `NaN` or an infinite number.
 
 ### Also fixed

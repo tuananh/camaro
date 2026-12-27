@@ -34,6 +34,8 @@ public:
 	void writeString(const char* value, size_t size);
 	void writeBool(bool value);
 	void writeNumber(double value, bool& has_nan);
+	/** Write text that already is a valid JSON number. */
+	void writeNumberText(const char* value, size_t size);
 	void writeEmptyString();
 	void append(const char* value, size_t size);
 

@@ -348,6 +348,13 @@ void JsonWriter::writeNumber(double value, bool& has_nan)
 	container_first_ = false;
 }
 
+void JsonWriter::writeNumberText(const char* value, size_t size)
+{
+	separator();
+	append(value, size);
+	container_first_ = false;
+}
+
 void JsonWriter::writeEmptyString()
 {
 	separator();
