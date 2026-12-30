@@ -4,6 +4,7 @@
 * [Pull Requests](#pull-requests)
 * [Setup development environment](#setup-development-environment)
 * [Code style](#code-style)
+* [Releasing](#releasing)
 
 ## Issues
 
@@ -60,3 +61,52 @@ The files in `dist/` are generated. Do not edit them directly; run
 `npm run build` after native changes and commit both regenerated artifacts.
 Before submitting a native change, run a warning-clean build, `npm test`, and
 the relevant benchmark.
+
+## Releasing
+
+`camaro` and `camaro-ts` are published by the
+[release workflow](.github/workflows/release.yaml) when a tag is pushed. Each
+package has its own version and tag:
+
+| Package | Version in | Tag |
+| :--- | :--- | :--- |
+| `camaro` | `package.json` | `v1.2.3` |
+| `camaro-ts` | `ts/package.json`, `ts/package-lock.json` | `camaro-ts-v1.2.3` |
+
+1. If `src/`, `build.sh` or the pugixml version changed, make sure the rebuilt
+   `dist/` is committed. The workflow publishes the committed files and does not
+   check that they match the source.
+2. In `CHANGELOG.md`, rename the `Unreleased` heading to the new version.
+3. Set the new version. For `camaro-ts`, run the command in `ts/`:
+
+   ```sh
+   npm version 1.2.3 --no-git-tag-version
+   ```
+
+4. Commit as `release: 1.2.3`, push to `develop` and wait for CI to pass on every
+   platform. The release workflow runs the tests again, but only on Linux with
+   the LTS version of Node.js.
+
+   A job that was cancelled because no runner was available is not a test
+   failure. Re-run it first. If there is still no runner, you can release once
+   all other jobs pass, including at least one on the same platform. Wait for the
+   missing jobs if the release changes the worker pool. Never skip a job that
+   failed.
+5. Tag that commit and push the tag:
+
+   ```sh
+   git tag v1.2.3
+   git push origin v1.2.3
+   ```
+
+   The workflow stops before publishing if the tag does not match the version or
+   if a test fails.
+6. Check the version on npm, then create a GitHub release from the existing tag.
+
+A version with a hyphen, such as `1.2.3-rc.0`, is published with the `next`
+dist-tag, so `npm install` does not pick it up by default. Use one to try out a
+major release.
+
+The workflow can also be started by hand from the Actions tab for `camaro`,
+`camaro-ts` or both. It then publishes the versions on the selected branch
+without checking a tag, so prefer a tag.

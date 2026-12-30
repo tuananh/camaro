@@ -47,17 +47,9 @@ jobs:
             exit 1
           fi
 
-      - name: Publish camaro to npm
+      - name: Test camaro
         if: (github.event_name == 'push' && startsWith(github.ref_name, 'v')) || github.event.inputs.package == 'camaro' || github.event.inputs.package == 'both'
-        run: |
-          if node -e "process.exit(/-/.test(require('./package.json').version) ? 0 : 1)"; then
-            echo "Prerelease version; publishing with dist-tag: next"
-            npm publish --provenance --access public --tag next
-          else
-            npm publish --provenance --access public
-          fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm test
 
       # ---------------------------------------------------------- camaro-ts
       - name: Install TypeScript Dependencies
@@ -75,6 +67,26 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match ts/package.json version $PKG_VERSION"
             exit 1
           fi
+
+      - name: Test camaro-ts
+        if: (github.event_name == 'push' && startsWith(github.ref_name, 'camaro-ts-v')) || github.event.inputs.package == 'camaro-ts' || github.event.inputs.package == 'both'
+        working-directory: ts
+        run: npm test
+
+      # ------------------------------------------------------------ publish
+      # Keep these last, so that nothing is published unless every selected
+      # package passes its tests.
+      - name: Publish camaro to npm
+        if: (github.event_name == 'push' && startsWith(github.ref_name, 'v')) || github.event.inputs.package == 'camaro' || github.event.inputs.package == 'both'
+        run: |
+          if node -e "process.exit(/-/.test(require('./package.json').version) ? 0 : 1)"; then
+            echo "Prerelease version; publishing with dist-tag: next"
+            npm publish --provenance --access public --tag next
+          else
+            npm publish --provenance --access public
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish camaro-ts to npm
         if: (github.event_name == 'push' && startsWith(github.ref_name, 'camaro-ts-v')) || github.event.inputs.package == 'camaro-ts' || github.event.inputs.package == 'both'
