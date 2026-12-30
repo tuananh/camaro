@@ -486,7 +486,8 @@ static camaro_status writeXPathString(camaro_context& context, TemplateEntry& tr
 	camaro_status status = getQuery(context, transform_template, value, query);
 	if (status != CAMARO_STATUS_OK)
 		return status;
-	size_t required = query->evaluate_string(0, 0, node);
+	// Evaluate again only if the result did not fit.
+	size_t required = query->evaluate_string(context.xpath_scratch, context.xpath_scratch_capacity, node);
 	if (required <= 1)
 	{
 		writer.writeEmptyString();
@@ -494,13 +495,17 @@ static camaro_status writeXPathString(camaro_context& context, TemplateEntry& tr
 	}
 	if (required > context.xpath_scratch_capacity)
 	{
-		wchar_t* buffer = static_cast<wchar_t*>(context.allocator.reallocate(context.allocator.user_data, context.xpath_scratch, required * sizeof(wchar_t)));
+		// Grow in steps, so that slowly growing results do not all need a second evaluation.
+		size_t capacity = context.xpath_scratch_capacity ? context.xpath_scratch_capacity : 256;
+		while (capacity < required)
+			capacity *= 2;
+		wchar_t* buffer = static_cast<wchar_t*>(context.allocator.reallocate(context.allocator.user_data, context.xpath_scratch, capacity * sizeof(wchar_t)));
 		if (!buffer)
 			return CAMARO_STATUS_OUT_OF_MEMORY;
 		context.xpath_scratch = buffer;
-		context.xpath_scratch_capacity = required;
+		context.xpath_scratch_capacity = capacity;
+		query->evaluate_string(context.xpath_scratch, context.xpath_scratch_capacity, node);
 	}
-	query->evaluate_string(context.xpath_scratch, required, node);
 	return writeWideString(context, writer, context.xpath_scratch, required - 1);
 }
 

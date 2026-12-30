@@ -208,3 +208,22 @@ t.test("camel-case() and snake-case() keep digits and split words", async (t) =>
 	}
 	t.end();
 });
+
+t.test("strings of every length are complete", async (t) => {
+	const lengths = [0, 1, 254, 255, 256, 257, 511, 512, 513, 3, 5000, 0, 2, 4999];
+	const texts = lengths.map((length) => [..."aé😀z".repeat(length)].slice(0, length).join(""));
+	const wrap = (text) => `<i>${text}</i>`;
+	const result = await transform(`<r>${texts.map(wrap).join("")}</r>`, {
+		joined: ["r/i", 'concat("[", ., "]")'],
+		plain: ["r/i", "string(.)"],
+	});
+	t.deepEqual(
+		result.joined,
+		texts.map((text) => `[${text}]`),
+	);
+	t.deepEqual(result.plain, texts);
+
+	const ascii = lengths.map((length) => "x".repeat(length));
+	t.deepEqual(await transform(`<r>${ascii.map(wrap).join("")}</r>`, ["r/i", "string(.)"]), ascii);
+	t.end();
+});
