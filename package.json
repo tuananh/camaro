@@ -1,6 +1,6 @@
 {
 	"name": "camaro",
-	"version": "6.7.4",
+	"version": "7.0.0-rc.0",
 	"description": "Transforming XML to JSON using Node.js binding to native pugixml parser library",
 	"keywords": [
 		"json",
